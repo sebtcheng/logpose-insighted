@@ -1,9 +1,12 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type {
   CreateRaidInput,
+  CreateRaidMitigatingActionInput,
   RaidItemDto,
+  RaidListResponse,
   RaidMitigatingActionDto,
   UpdateRaidInput,
+  UpdateRaidMitigatingActionInput,
 } from "@myapp/shared";
 import { api } from "./client";
 import { useAdminMutation } from "./internal";
@@ -15,24 +18,24 @@ export type RaidFilters = {
   ownerId?: string;
   openOnly?: boolean;
 };
-/** `projectId` "all" lists every project's items. */
+/** `projectId` "all" lists every project's items and untagged actions. */
 export const useRaid = (projectId: string | undefined, f: RaidFilters) =>
   useQuery({
     queryKey: ["raid", projectId, f],
     enabled: !!projectId,
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      (
-        await api.get<{ items: RaidItemDto[] }>(
-          projectId === "all" ? "/raid" : `/projects/${projectId}/raid`,
-          {
-            itemType: f.itemType,
-            status: f.status,
-            ownerId: f.ownerId,
-            openOnly: f.openOnly ? "true" : undefined,
-          },
-        )
-      ).items,
+    queryFn: async (): Promise<RaidListResponse> => {
+      const res = await api.get<{
+        items: RaidItemDto[];
+        untaggedActions?: RaidMitigatingActionDto[];
+      }>(projectId === "all" ? "/raid" : `/projects/${projectId}/raid`, {
+        itemType: f.itemType,
+        status: f.status,
+        ownerId: f.ownerId,
+        openOnly: f.openOnly ? "true" : undefined,
+      });
+      return { items: res.items, untaggedActions: res.untaggedActions ?? [] };
+    },
   });
 export const useCreateRaid = (projectId: string) =>
   useAdminMutation(
@@ -44,12 +47,32 @@ export const useUpdateRaid = () =>
     (v: { id: string; patch: UpdateRaidInput }) => api.patch<RaidItemDto>(`/raid/${v.id}`, v.patch),
     ["raid"],
   );
+export const useCreateMitigatingAction = () =>
+  useAdminMutation(
+    (v: { projectId: string; input: CreateRaidMitigatingActionInput }) =>
+      api.post<RaidMitigatingActionDto>(
+        `/projects/${v.projectId}/raid/mitigating-actions`,
+        v.input,
+      ),
+    ["raid"],
+  );
+export const useUpdateMitigatingAction = () =>
+  useAdminMutation(
+    (v: { actionId: string; patch: UpdateRaidMitigatingActionInput }) =>
+      api.patch<RaidMitigatingActionDto>(`/raid/mitigating-actions/${v.actionId}`, v.patch),
+    ["raid"],
+  );
 export const useToggleMitigatingAction = () =>
   useAdminMutation(
     (v: { raidItemId: string; actionId: string; isCompleted: boolean }) =>
       api.patch<RaidMitigatingActionDto>(`/raid/${v.raidItemId}/mitigating-actions/${v.actionId}`, {
         isCompleted: v.isCompleted,
       }),
+    ["raid"],
+  );
+export const useDeleteMitigatingAction = () =>
+  useAdminMutation(
+    (actionId: string) => api.delete(`/raid/mitigating-actions/${actionId}`),
     ["raid"],
   );
 export const useDeleteRaid = () =>

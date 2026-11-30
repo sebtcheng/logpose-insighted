@@ -1,10 +1,14 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type {
   CreateKanoInput,
+  CreateKanoSpecInput,
   KanoCategory,
   KanoDto,
+  KanoListResponse,
+  KanoSpecDto,
   ToggleKanoSpecInput,
   UpdateKanoInput,
+  UpdateKanoSpecInput,
 } from "@myapp/shared";
 import { api } from "./client";
 import { useAdminMutation } from "./internal";
@@ -20,17 +24,17 @@ export const useKano = (projectId: string | undefined, f: KanoFilters) =>
     queryKey: ["kano", projectId, f],
     enabled: !!projectId,
     placeholderData: keepPreviousData,
-    queryFn: async () =>
-      (
-        await api.get<{ items: KanoDto[] }>(
-          projectId === "all" ? "/kano" : `/projects/${projectId}/kano`,
-          {
-            kanoCategory: f.kanoCategory,
-            unevaluated: f.unevaluated ? "true" : undefined,
-            sort: f.sort,
-          },
-        )
-      ).items,
+    queryFn: async (): Promise<KanoListResponse> => {
+      const res = await api.get<{ items: KanoDto[]; untaggedSpecs?: KanoSpecDto[] }>(
+        projectId === "all" ? "/kano" : `/projects/${projectId}/kano`,
+        {
+          kanoCategory: f.kanoCategory,
+          unevaluated: f.unevaluated ? "true" : undefined,
+          sort: f.sort,
+        },
+      );
+      return { items: res.items, untaggedSpecs: res.untaggedSpecs ?? [] };
+    },
   });
 export const useCreateKano = (projectId: string) =>
   useAdminMutation(
@@ -42,6 +46,18 @@ export const useUpdateKano = () =>
     (v: { id: string; patch: UpdateKanoInput }) => api.patch<KanoDto>(`/kano/${v.id}`, v.patch),
     ["kano"],
   );
+export const useCreateKanoSpec = () =>
+  useAdminMutation(
+    (v: { projectId: string; input: CreateKanoSpecInput }) =>
+      api.post<KanoSpecDto>(`/projects/${v.projectId}/kano/specs`, v.input),
+    ["kano"],
+  );
+export const useUpdateKanoSpec = () =>
+  useAdminMutation(
+    (v: { specId: string; patch: UpdateKanoSpecInput }) =>
+      api.patch<KanoSpecDto>(`/kano/specs/${v.specId}`, v.patch),
+    ["kano"],
+  );
 export const useToggleKanoSpec = () =>
   useAdminMutation(
     (v: { requestId: string; specId: string; isCompleted: boolean }) =>
@@ -50,5 +66,7 @@ export const useToggleKanoSpec = () =>
       } satisfies ToggleKanoSpecInput),
     ["kano"],
   );
+export const useDeleteKanoSpec = () =>
+  useAdminMutation((specId: string) => api.delete(`/kano/specs/${specId}`), ["kano"]);
 export const useDeleteKano = () =>
   useAdminMutation((id: string) => api.delete(`/kano/${id}`), ["kano"]);

@@ -53,38 +53,68 @@ async function assertOpen(tx: DbOrTx, projectId: string) {
 }
 
 // ---------------------------------------------------------------- read
-/** One project's tree, or every project's when `projectId` is omitted. */
-export async function getTree(projectId?: string, scope: ProjectScope = null): Promise<OstTreeDto> {
-  const outcomeRows = await db
-    .select({ o: ostOutcomes, projectName: projects.name })
-    .from(ostOutcomes)
-    .innerJoin(projects, eq(projects.id, ostOutcomes.projectId))
-    .where(
-      and(
-        projectId ? eq(ostOutcomes.projectId, projectId) : undefined,
-        scopeCondition(ostOutcomes.projectId, scope),
-      ),
-    )
-    .orderBy(asc(ostOutcomes.createdAt), asc(ostOutcomes.id));
-  const outcomeIds = outcomeRows.map((r) => r.o.id);
-  if (outcomeIds.length === 0) return { outcomes: [], opportunities: [], solutions: [] };
+function toSolutionDto({
+  s,
+  ownerName,
+  storyCode,
+}: {
+  s: typeof ostSolutions.$inferSelect;
+  ownerName: string | null;
+  storyCode: string | null;
+}): SolutionDto {
+  return {
+    id: s.id,
+    projectId: s.projectId,
+    opportunityId: s.opportunityId,
+    code: s.code,
+    title: s.title,
+    validationStatus: s.validationStatus,
+    ownerId: s.ownerId,
+    ownerName,
+    targetDate: s.targetDate,
+    ...sprintFieldsFor(s.sprintKey, s.targetDate),
+    pmApproval: s.pmApproval,
+    convertedStoryId: s.convertedStoryId,
+    convertedStoryCode: storyCode,
+  };
+}
 
-  const opps = await db
-    .select()
-    .from(ostOpportunities)
-    .where(inArray(ostOpportunities.outcomeId, outcomeIds))
-    .orderBy(asc(ostOpportunities.createdAt), asc(ostOpportunities.id));
-  const oppIds = opps.map((o) => o.id);
-  const sols =
-    oppIds.length === 0
+/** One project's tree, or every project's when `projectId` is omitted. Includes untagged solutions. */
+export async function getTree(projectId?: string, scope: ProjectScope = null): Promise<OstTreeDto> {
+  const [outcomeRows, sols] = await Promise.all([
+    db
+      .select({ o: ostOutcomes, projectName: projects.name })
+      .from(ostOutcomes)
+      .innerJoin(projects, eq(projects.id, ostOutcomes.projectId))
+      .where(
+        and(
+          projectId ? eq(ostOutcomes.projectId, projectId) : undefined,
+          scopeCondition(ostOutcomes.projectId, scope),
+        ),
+      )
+      .orderBy(asc(ostOutcomes.createdAt), asc(ostOutcomes.id)),
+    db
+      .select({ s: ostSolutions, ownerName: users.fullName, storyCode: userStories.code })
+      .from(ostSolutions)
+      .leftJoin(users, eq(users.id, ostSolutions.ownerId))
+      .leftJoin(userStories, eq(userStories.id, ostSolutions.convertedStoryId))
+      .where(
+        and(
+          projectId ? eq(ostSolutions.projectId, projectId) : undefined,
+          scopeCondition(ostSolutions.projectId, scope),
+        ),
+      )
+      .orderBy(asc(ostSolutions.seq)),
+  ]);
+  const outcomeIds = outcomeRows.map((r) => r.o.id);
+  const opps =
+    outcomeIds.length === 0
       ? []
       : await db
-          .select({ s: ostSolutions, ownerName: users.fullName, storyCode: userStories.code })
-          .from(ostSolutions)
-          .leftJoin(users, eq(users.id, ostSolutions.ownerId))
-          .leftJoin(userStories, eq(userStories.id, ostSolutions.convertedStoryId))
-          .where(inArray(ostSolutions.opportunityId, oppIds))
-          .orderBy(asc(ostSolutions.seq));
+          .select()
+          .from(ostOpportunities)
+          .where(inArray(ostOpportunities.outcomeId, outcomeIds))
+          .orderBy(asc(ostOpportunities.createdAt), asc(ostOpportunities.id));
   const outcomes: OutcomeDto[] = outcomeRows.map(({ o, projectName }) => ({
     id: o.id,
     projectId: o.projectId,
@@ -98,21 +128,27 @@ export async function getTree(projectId?: string, scope: ProjectScope = null): P
     title: o.title,
     isTargeted: o.isTargeted,
   }));
-  const solutions: SolutionDto[] = sols.map(({ s, ownerName, storyCode }) => ({
-    id: s.id,
-    opportunityId: s.opportunityId,
-    code: s.code,
-    title: s.title,
-    validationStatus: s.validationStatus,
-    ownerId: s.ownerId,
-    ownerName,
-    targetDate: s.targetDate,
-    ...sprintFieldsFor(s.sprintKey, s.targetDate),
-    pmApproval: s.pmApproval,
-    convertedStoryId: s.convertedStoryId,
-    convertedStoryCode: storyCode,
-  }));
+  const solutions: SolutionDto[] = sols.map(toSolutionDto);
   return { outcomes, opportunities, solutions };
+}
+
+export async function listSolutions(
+  projectId?: string,
+  scope: ProjectScope = null,
+): Promise<SolutionDto[]> {
+  const rows = await db
+    .select({ s: ostSolutions, ownerName: users.fullName, storyCode: userStories.code })
+    .from(ostSolutions)
+    .leftJoin(users, eq(users.id, ostSolutions.ownerId))
+    .leftJoin(userStories, eq(userStories.id, ostSolutions.convertedStoryId))
+    .where(
+      and(
+        projectId ? eq(ostSolutions.projectId, projectId) : undefined,
+        scopeCondition(ostSolutions.projectId, scope),
+      ),
+    )
+    .orderBy(asc(ostSolutions.seq));
+  return rows.map(toSolutionDto);
 }
 
 // ---------------------------------------------------------------- outcomes
@@ -309,6 +345,40 @@ export async function deleteOpportunity(id: string) {
 }
 
 // ---------------------------------------------------------------- solutions
+async function assertOpportunityInProject(tx: DbOrTx, opportunityId: string, projectId: string) {
+  const [opp] = await tx
+    .select({ projectId: ostOpportunities.projectId })
+    .from(ostOpportunities)
+    .where(eq(ostOpportunities.id, opportunityId))
+    .limit(1);
+  if (!opp || opp.projectId !== projectId) {
+    throw unprocessable("Opportunity does not belong to this project");
+  }
+}
+
+export async function createProjectSolution(
+  actor: Actor,
+  projectId: string,
+  input: CreateSolutionInput,
+) {
+  return db.transaction(async (tx) => {
+    await assertOpen(tx, projectId);
+    const opportunityId = input.opportunityId ?? null;
+    if (opportunityId) await assertOpportunityInProject(tx, opportunityId, projectId);
+    return insertSolution(
+      {
+        projectId,
+        createdById: actor.id,
+        opportunityId,
+        title: input.title,
+        ownerId: input.ownerId ?? null,
+        ...sprintColumns(input),
+      },
+      tx,
+    );
+  });
+}
+
 export async function createSolution(
   actor: Actor,
   opportunityId: string,
@@ -349,6 +419,9 @@ export async function updateSolution(id: string, patch: UpdateSolutionInput) {
     .limit(1);
   if (!current) throw notFound("Solution");
   await assertOpen(db, current.projectId);
+  if (patch.opportunityId !== undefined && patch.opportunityId !== null) {
+    await assertOpportunityInProject(db, patch.opportunityId, current.projectId);
+  }
   assertCompletionAllowed(current.pmApproval, {
     wasCompleted: current.validationStatus === "validated",
     willComplete: patch.validationStatus === "validated",

@@ -59,9 +59,9 @@ export const ostSolutions = pgTable(
   "ost_solutions",
   {
     ...moduleBase(),
-    opportunityId: uuid("opportunity_id")
-      .notNull()
-      .references(() => ostOpportunities.id, { onDelete: "cascade" }),
+    opportunityId: uuid("opportunity_id").references(() => ostOpportunities.id, {
+      onDelete: "set null",
+    }),
     seq: integer("seq").notNull(),
     code: text("code")
       .notNull()
@@ -86,6 +86,7 @@ export const ostSolutions = pgTable(
   (t) => [
     unique("ost_solutions_project_seq_uq").on(t.projectId, t.seq),
     index("ost_solutions_project_id_idx").on(t.projectId),
+    index("ost_solutions_project_opportunity_idx").on(t.projectId, t.opportunityId),
     index("ost_solutions_opportunity_idx").on(t.opportunityId),
     index("ost_solutions_owner_idx").on(t.ownerId),
     index("ost_solutions_converted_story_idx").on(t.convertedStoryId),

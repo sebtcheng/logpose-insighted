@@ -1,11 +1,13 @@
-import { and, asc, desc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type {
   CreateRaidInput,
+  CreateRaidMitigatingActionInput,
   RaidItemDto,
   RaidMitigatingActionDto,
   RaidMitigatingActionInput,
   UpdateRaidInput,
+  UpdateRaidMitigatingActionInput,
 } from "@myapp/shared";
 import { sprintFieldsFor } from "@myapp/shared";
 import { db, type DbOrTx } from "../db/client";
@@ -14,7 +16,7 @@ import { conflict, notFound, unprocessable } from "../errors";
 import type { Actor } from "../permissions";
 import { createRaidItem } from "./moduleService";
 import { assertCompletionAllowed } from "./approvalGate";
-import { sprintColumns } from "./sprintWrite";
+import { sprintColumns, sprintColumnsOrUndefined } from "./sprintWrite";
 import { nextSeq } from "./seq";
 import { scopeCondition, type ProjectScope } from "./visibilityService";
 
@@ -43,6 +45,9 @@ function toActionDto(
 ): RaidMitigatingActionDto {
   return {
     id: a.id,
+    projectId: a.projectId,
+    createdById: a.createdById,
+    raidItemId: a.raidItemId,
     description: a.description,
     isCompleted: a.isCompleted,
     completedAt: a.completedAt ? a.completedAt.toISOString() : null,
@@ -69,6 +74,7 @@ async function loadActions(
     .where(inArray(raidMitigatingActions.raidItemId, raidItemIds))
     .orderBy(asc(raidMitigatingActions.sortOrder), asc(raidMitigatingActions.createdAt));
   for (const { action: a, responsibleName } of rows) {
+    if (!a.raidItemId) continue;
     const list = byItem.get(a.raidItemId) ?? [];
     list.push(toActionDto(a, responsibleName));
     byItem.set(a.raidItemId, list);
@@ -81,7 +87,13 @@ async function loadActions(
  * updated, rows without one are inserted. Array order becomes sort_order. completed_at follows is_completed.
  * Runs inside the transaction of the caller.
  */
-async function syncActions(tx: DbOrTx, raidItemId: string, input: RaidMitigatingActionInput[]) {
+async function syncActions(
+  tx: DbOrTx,
+  actorId: string,
+  projectId: string,
+  raidItemId: string,
+  input: RaidMitigatingActionInput[],
+) {
   const existing = await tx
     .select()
     .from(raidMitigatingActions)
@@ -124,6 +136,8 @@ async function syncActions(tx: DbOrTx, raidItemId: string, input: RaidMitigating
         const done = a.isCompleted ?? false;
         return {
           id: a.id,
+          projectId,
+          createdById: (a.id && byId.get(a.id)?.createdById) || actorId,
           raidItemId,
           description: a.description,
           isCompleted: done,
@@ -264,13 +278,17 @@ export async function createRaid(
       },
       tx,
     );
-    await syncActions(tx, row.id, input.mitigatingActions ?? []);
+    await syncActions(tx, actor.id, targetProjectId, row.id, input.mitigatingActions ?? []);
     return row.id;
   });
   return getRaid(id);
 }
 
-export async function updateRaid(id: string, patch: UpdateRaidInput): Promise<RaidItemDto> {
+export async function updateRaid(
+  actor: Actor,
+  id: string,
+  patch: UpdateRaidInput,
+): Promise<RaidItemDto> {
   await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -281,10 +299,12 @@ export async function updateRaid(id: string, patch: UpdateRaidInput): Promise<Ra
     if (!current) throw notFound("RAID item");
     await assertWritable(tx, current.projectId);
     const set: Partial<typeof raidItems.$inferInsert> = {};
+    let nextProjectId = current.projectId;
     if (patch.projectId !== undefined && patch.projectId !== current.projectId) {
       await assertWritable(tx, patch.projectId);
       set.projectId = patch.projectId;
       set.seq = await nextSeq(tx, patch.projectId, "raid");
+      nextProjectId = patch.projectId;
     }
     if (patch.itemType !== undefined) set.itemType = patch.itemType;
     if (patch.description !== undefined) set.description = patch.description;
@@ -298,60 +318,146 @@ export async function updateRaid(id: string, patch: UpdateRaidInput): Promise<Ra
     }
     if (Object.keys(set).length > 0) {
       await tx.update(raidItems).set(set).where(eq(raidItems.id, id));
+      if (set.projectId !== undefined) {
+        await tx
+          .update(raidMitigatingActions)
+          .set({ projectId: set.projectId })
+          .where(eq(raidMitigatingActions.raidItemId, id));
+      }
     }
     if (patch.mitigatingActions !== undefined) {
-      await syncActions(tx, id, patch.mitigatingActions);
+      await syncActions(tx, actor.id, nextProjectId, id, patch.mitigatingActions);
     }
   });
   return getRaid(id);
 }
 
-/** Flips one checklist entry without touching the parent item. completed_at is set on first completion, cleared on undo. */
-export async function setMitigatingActionCompleted(
-  raidItemId: string,
-  actionId: string,
-  isCompleted: boolean,
+/** Lists mitigating actions for one project (or all visible projects), optionally filtered to untagged only. */
+export async function listMitigatingActions(
+  projectId: string | undefined,
+  opts: { scope?: ProjectScope; untaggedOnly?: boolean } = {},
+): Promise<RaidMitigatingActionDto[]> {
+  const where: SQL[] = projectId ? [eq(raidMitigatingActions.projectId, projectId)] : [];
+  const inScope = scopeCondition(raidMitigatingActions.projectId, opts.scope ?? null);
+  if (inScope) where.push(inScope);
+  if (opts.untaggedOnly) where.push(isNull(raidMitigatingActions.raidItemId));
+  const rows = await db
+    .select({ action: raidMitigatingActions, responsibleName: responsible.fullName })
+    .from(raidMitigatingActions)
+    .leftJoin(responsible, eq(responsible.id, raidMitigatingActions.responsibleId))
+    .where(where.length > 0 ? and(...where) : undefined)
+    .orderBy(asc(raidMitigatingActions.sortOrder), asc(raidMitigatingActions.createdAt));
+  return rows.map(({ action, responsibleName }) => toActionDto(action, responsibleName));
+}
+
+async function assertRaidParentInProject(tx: DbOrTx, raidItemId: string, projectId: string) {
+  const [parent] = await tx
+    .select({ projectId: raidItems.projectId })
+    .from(raidItems)
+    .where(eq(raidItems.id, raidItemId))
+    .limit(1);
+  if (!parent || parent.projectId !== projectId) {
+    throw unprocessable("RAID item does not belong to this project");
+  }
+}
+
+async function assertUserExists(tx: DbOrTx, userId: string) {
+  const [u] = await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).limit(1);
+  if (!u) throw unprocessable("Unknown staff member responsible for a mitigating action");
+}
+
+/** Creates a mitigating action directly in a project; `raidItemId` is optional/nullable. */
+export async function createMitigatingAction(
+  actor: Actor,
+  projectId: string,
+  input: CreateRaidMitigatingActionInput,
 ): Promise<RaidMitigatingActionDto> {
   return db.transaction(async (tx) => {
-    const [item] = await tx
-      .select({ projectId: raidItems.projectId })
-      .from(raidItems)
-      .where(eq(raidItems.id, raidItemId))
-      .limit(1);
-    if (!item) throw notFound("RAID item");
-    await assertWritable(tx, item.projectId);
-    const [cur] = await tx
-      .select({
-        pmApproval: raidMitigatingActions.pmApproval,
-        isCompleted: raidMitigatingActions.isCompleted,
+    await assertWritable(tx, projectId);
+    const parentId = input.raidItemId ?? null;
+    if (parentId) await assertRaidParentInProject(tx, parentId, projectId);
+    const responsibleId = input.responsibleId ?? null;
+    if (responsibleId) await assertUserExists(tx, responsibleId);
+    const done = input.isCompleted ?? false;
+    assertCompletionAllowed("PENDING", { wasCompleted: false, willComplete: done });
+    const [row] = await tx
+      .insert(raidMitigatingActions)
+      .values({
+        projectId,
+        createdById: actor.id,
+        raidItemId: parentId,
+        description: input.description,
+        isCompleted: done,
+        completedAt: done ? new Date() : null,
+        ...sprintColumns(input),
+        responsibleId,
+        sortOrder: 0,
       })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+    const [who] = row.responsibleId
+      ? await tx
+          .select({ fullName: users.fullName })
+          .from(users)
+          .where(eq(users.id, row.responsibleId))
+      : [];
+    return toActionDto(row, who?.fullName ?? null);
+  });
+}
+
+/** Updates one mitigating action (standalone or parent-linked): supports tagging/re-tagging/untagging and ticking. */
+export async function updateMitigatingAction(
+  actionId: string,
+  patch: UpdateRaidMitigatingActionInput,
+  expectedRaidItemId?: string,
+): Promise<RaidMitigatingActionDto> {
+  if (Object.keys(patch).length === 0) throw unprocessable("Nothing to change");
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select()
       .from(raidMitigatingActions)
-      .where(
-        and(
-          eq(raidMitigatingActions.id, actionId),
-          eq(raidMitigatingActions.raidItemId, raidItemId),
-        ),
-      )
+      .where(eq(raidMitigatingActions.id, actionId))
+      .for("update")
       .limit(1);
     if (!cur) throw notFound("Mitigating action");
-    assertCompletionAllowed(cur.pmApproval, {
-      wasCompleted: cur.isCompleted,
-      willComplete: isCompleted,
+    if (expectedRaidItemId !== undefined && cur.raidItemId !== expectedRaidItemId) {
+      throw notFound("Mitigating action");
+    }
+    await assertWritable(tx, cur.projectId);
+    if (patch.raidItemId !== undefined && patch.raidItemId !== null) {
+      await assertRaidParentInProject(tx, patch.raidItemId, cur.projectId);
+    }
+    if (patch.responsibleId !== undefined && patch.responsibleId !== null) {
+      await assertUserExists(tx, patch.responsibleId);
+    }
+    if (patch.isCompleted !== undefined) {
+      assertCompletionAllowed(cur.pmApproval, {
+        wasCompleted: cur.isCompleted,
+        willComplete: patch.isCompleted,
+      });
+    }
+    const sprintCols = sprintColumnsOrUndefined({
+      sprintKey: patch.sprintKey,
+      targetDate: patch.targetDate,
     });
+    const set: Record<string, unknown> = {
+      ...(patch.raidItemId !== undefined ? { raidItemId: patch.raidItemId } : {}),
+      ...(patch.description !== undefined ? { description: patch.description } : {}),
+      ...(patch.responsibleId !== undefined ? { responsibleId: patch.responsibleId } : {}),
+      ...(sprintCols ?? {}),
+      ...(patch.isCompleted !== undefined
+        ? {
+            isCompleted: patch.isCompleted,
+            completedAt: patch.isCompleted
+              ? sql`coalesce(${raidMitigatingActions.completedAt}, now())`
+              : null,
+          }
+        : {}),
+    };
     const [row] = await tx
       .update(raidMitigatingActions)
-      .set({
-        isCompleted,
-        completedAt: isCompleted
-          ? sql`coalesce(${raidMitigatingActions.completedAt}, now())`
-          : null,
-      })
-      .where(
-        and(
-          eq(raidMitigatingActions.id, actionId),
-          eq(raidMitigatingActions.raidItemId, raidItemId),
-        ),
-      )
+      .set(set)
+      .where(eq(raidMitigatingActions.id, actionId))
       .returning();
     if (!row) throw notFound("Mitigating action");
     const [who] = row.responsibleId
@@ -361,6 +467,28 @@ export async function setMitigatingActionCompleted(
           .where(eq(users.id, row.responsibleId))
       : [];
     return toActionDto(row, who?.fullName ?? null);
+  });
+}
+
+/** Flips one checklist entry without touching the parent item. completed_at is set on first completion, cleared on undo. */
+export async function setMitigatingActionCompleted(
+  raidItemId: string,
+  actionId: string,
+  isCompleted: boolean,
+): Promise<RaidMitigatingActionDto> {
+  return updateMitigatingAction(actionId, { isCompleted }, raidItemId);
+}
+
+export async function deleteMitigatingAction(actionId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select({ projectId: raidMitigatingActions.projectId })
+      .from(raidMitigatingActions)
+      .where(eq(raidMitigatingActions.id, actionId))
+      .limit(1);
+    if (!cur) throw notFound("Mitigating action");
+    await assertWritable(tx, cur.projectId);
+    await tx.delete(raidMitigatingActions).where(eq(raidMitigatingActions.id, actionId));
   });
 }
 

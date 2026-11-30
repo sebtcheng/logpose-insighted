@@ -42,6 +42,8 @@ async function seedProject(projectId: string, suffix: string, owner: string | nu
   await approveRow("ost_solutions", sol.id);
   const req = await m.createKanoRequest({ ...k, revisionRequest: `Revise ${suffix}` });
   await db.insert(kanoRequestSpecs).values({
+    projectId,
+    createdById: f.pm.id,
     kanoRequestId: req.id,
     label: `Kano spec ${suffix}`,
     responsibleId: owner,
@@ -55,6 +57,8 @@ async function seedProject(projectId: string, suffix: string, owner: string | nu
     impact: 2,
   });
   await db.insert(raidMitigatingActions).values({
+    projectId,
+    createdById: f.pm.id,
     raidItemId: raid.id,
     description: `RAID action ${suffix}`,
     responsibleId: f.m2.id,
@@ -69,7 +73,11 @@ async function seedProject(projectId: string, suffix: string, owner: string | nu
     personaId: persona.id,
     title: "Sign in",
   });
-  const feat = await usm.createFeature({ projectId, stepId: step.id, title: `USM feature ${suffix}` });
+  const feat = await usm.createFeature({
+    projectId,
+    stepId: step.id,
+    title: `USM feature ${suffix}`,
+  });
   await approveRow("usm_step_features", feat.id);
 }
 
@@ -191,5 +199,35 @@ describe("GET /projects/:id/work-items", () => {
       .send({ title: `Pending Activity ${f.tag}`, assigneeId: f.m1.id, dueDate: "2026-03-20" });
     expect(res.status).toBe(201);
     expect(titles(await list())).not.toContain(`Pending Activity ${f.tag}`);
+  });
+
+  it("includes approved standalone/untagged RAID, Kano, and OST tasks via LEFT JOIN", async () => {
+    const raidAct = json<{ id: string }>(
+      await pm
+        .post(`/api/projects/${f.project.id}/raid/mitigating-actions`)
+        .send({ description: "Untagged RAID task", targetDate: FUTURE, responsibleId: f.m1.id }),
+    );
+    const kanoSpec = json<{ id: string }>(
+      await pm
+        .post(`/api/projects/${f.project.id}/kano/specs`)
+        .send({ label: "Untagged Kano spec", targetDate: FUTURE, responsibleId: f.m1.id }),
+    );
+    const ostSol = json<{ id: string }>(
+      await pm
+        .post(`/api/projects/${f.project.id}/ost/solutions`)
+        .send({ title: "Untagged OST sol", targetDate: FUTURE, ownerId: f.m1.id }),
+    );
+    await Promise.all([
+      approveRow("raid_mitigating_actions", raidAct.id),
+      approveRow("kano_request_specs", kanoSpec.id),
+      approveRow("ost_solutions", ostSol.id),
+    ]);
+    const items = await list();
+    const r = items.find((i) => i.id === raidAct.id);
+    const k = items.find((i) => i.id === kanoSpec.id);
+    const o = items.find((i) => i.id === ostSol.id);
+    expect(r).toMatchObject({ sourceModule: "raid", parentId: null, parentTitle: null });
+    expect(k).toMatchObject({ sourceModule: "kano", parentId: null, parentTitle: null });
+    expect(o).toMatchObject({ sourceModule: "ost", parentId: null, parentTitle: null });
   });
 });

@@ -43,6 +43,8 @@ beforeAll(async () => {
 
   const req = await m.createKanoRequest({ ...k, revisionRequest: "Revise the form" });
   await db.insert(kanoRequestSpecs).values({
+    projectId: k.projectId,
+    createdById: k.createdById,
     kanoRequestId: req.id,
     label: "Kano spec",
     responsibleId: f.m1.id,
@@ -52,6 +54,8 @@ beforeAll(async () => {
 
   const raid = await m.createRaidItem({ ...k, itemType: "risk", description: "Risk", impact: 2 });
   await db.insert(raidMitigatingActions).values({
+    projectId: k.projectId,
+    createdById: k.createdById,
     raidItemId: raid.id,
     description: "RAID action",
     responsibleId: f.m1.id,

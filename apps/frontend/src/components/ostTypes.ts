@@ -4,7 +4,7 @@ import type { OpportunityDto, OstTreeDto, OutcomeDto, SolutionDto } from "@myapp
 export type OstDialog =
   | { kind: "outcome"; existing?: OutcomeDto }
   | { kind: "opportunity"; outcomeId: string; existing?: OpportunityDto }
-  | { kind: "solution"; opportunityId: string; existing?: SolutionDto }
+  | { kind: "solution"; opportunityId: string | null; existing?: SolutionDto }
   | null;
 
 /** What every OST row needs: the tree, permissions and the dialog and drawer openers. */

@@ -79,7 +79,7 @@ export async function createOpportunity(
 
 export async function createSolution(
   k: Kind & {
-    opportunityId: string;
+    opportunityId?: string | null;
     title: string;
     ownerId?: string | null;
     targetDate?: string | null;
@@ -95,7 +95,7 @@ export async function createSolution(
       .values({
         projectId: k.projectId,
         createdById: k.createdById,
-        opportunityId: k.opportunityId,
+        opportunityId: k.opportunityId ?? null,
         seq,
         title: k.title,
         ownerId: k.ownerId ?? null,

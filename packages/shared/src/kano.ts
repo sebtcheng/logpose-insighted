@@ -21,6 +21,24 @@ export const kanoSpecInputSchema = z.object({
   responsibleId: id.nullable().optional(),
 });
 const kanoSpecsInput = z.array(kanoSpecInputSchema).max(MAX_KANO_SPECS);
+export const createKanoSpecSchema = z.object({
+  kanoRequestId: id.nullish(),
+  label: text(500),
+  isCompleted: z.boolean().default(false),
+  targetDate: isoDate.nullish(),
+  sprintKey: sprintKeySchema.nullish(),
+  responsibleId: id.nullish(),
+});
+export const updateKanoSpecSchema = z
+  .object({
+    kanoRequestId: id.nullable(),
+    label: text(500),
+    isCompleted: z.boolean(),
+    targetDate: isoDate.nullable(),
+    sprintKey: sprintKeySchema.nullable(),
+    responsibleId: id.nullable(),
+  })
+  .partial();
 export const toggleKanoSpecSchema = z.object({ isCompleted: z.boolean() });
 
 export const createKanoSchema = z.object({
@@ -47,12 +65,17 @@ export const kanoListQuerySchema = z.object({
   sort: z.enum(["newest", "code"]).optional(),
 });
 export type KanoSpecInput = z.input<typeof kanoSpecInputSchema>;
+export type CreateKanoSpecInput = z.input<typeof createKanoSpecSchema>;
+export type UpdateKanoSpecInput = z.infer<typeof updateKanoSpecSchema>;
 export type ToggleKanoSpecInput = z.infer<typeof toggleKanoSpecSchema>;
 export type CreateKanoInput = z.infer<typeof createKanoSchema>;
 export type UpdateKanoInput = z.infer<typeof updateKanoSchema>;
 
 export type KanoSpecDto = {
   id: string;
+  projectId: string;
+  createdById: string;
+  kanoRequestId: string | null;
   label: string;
   isCompleted: boolean;
   completedAt: string | null;
@@ -63,6 +86,11 @@ export type KanoSpecDto = {
   pmApproval: PmApproval;
   responsibleId: string | null;
   responsibleName: string | null;
+};
+
+export type KanoListResponse = {
+  items: KanoDto[];
+  untaggedSpecs: KanoSpecDto[];
 };
 
 /** Completion is derived from the specs, never stored: complete only when there is at least one spec and all are done. */

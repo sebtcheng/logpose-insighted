@@ -97,24 +97,24 @@ const checkedMode = () =>
   document.querySelector<HTMLInputElement>('[aria-label="View mode"] input:checked')?.value;
 
 describe("Kano Request Tracker view mode", () => {
-  it("opens on Cards by default and can switch to Table", async () => {
+  it("opens on Table by default and can switch to Cards", async () => {
     await mount();
-    expect(checkedMode()).toBe("card");
-    expect(document.querySelector("table")).toBeNull();
-    const table = document.querySelector<HTMLInputElement>(
-      '[aria-label="View mode"] input[value="table"]',
-    )!;
-    await act(async () => {
-      table.click();
-      await Promise.resolve();
-    });
     expect(checkedMode()).toBe("table");
     expect(document.querySelector("table")).not.toBeNull();
+    const card = document.querySelector<HTMLInputElement>(
+      '[aria-label="View mode"] input[value="card"]',
+    )!;
+    await act(async () => {
+      card.click();
+      await Promise.resolve();
+    });
+    expect(checkedMode()).toBe("card");
+    expect(document.querySelector("table")).toBeNull();
   });
 
-  it("still honours an explicit ?view=table", async () => {
-    await mount("/kano?view=table");
-    expect(checkedMode()).toBe("table");
+  it("still honours an explicit ?view=card", async () => {
+    await mount("/kano?view=card");
+    expect(checkedMode()).toBe("card");
   });
 
   it("renders card with title, project badge, owner, no REQ code, no Not evaluated, and View button", async () => {
@@ -126,7 +126,7 @@ describe("Kano Request Tracker view mode", () => {
         });
       return Promise.resolve({ items: [] });
     });
-    await mount("/kano?project=p1");
+    await mount("/kano?project=p1&view=card");
     await act(async () => {
       await new Promise((r) => setTimeout(r, 100));
     });

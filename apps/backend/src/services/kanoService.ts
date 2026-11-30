@@ -1,14 +1,16 @@
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import {
   kanoCompletion,
   USER_ROLES,
   type CreateKanoInput,
+  type CreateKanoSpecInput,
   type KanoDto,
   type KanoSpecDto,
   type KanoSpecInput,
   type UpdateKanoInput,
+  type UpdateKanoSpecInput,
 } from "@myapp/shared";
 import { sprintFieldsFor } from "@myapp/shared";
 import { db, type DbOrTx } from "../db/client";
@@ -17,7 +19,7 @@ import { conflict, notFound, unprocessable } from "../errors";
 import type { Actor } from "../permissions";
 import { createKanoRequest } from "./moduleService";
 import { assertCompletionAllowed } from "./approvalGate";
-import { sprintColumns } from "./sprintWrite";
+import { sprintColumns, sprintColumnsOrUndefined } from "./sprintWrite";
 import { nextSeq } from "./seq";
 import { scopeCondition, type ProjectScope } from "./visibilityService";
 
@@ -38,6 +40,9 @@ type SpecRow = { s: typeof kanoRequestSpecs.$inferSelect; responsibleName: strin
 function toSpecDto({ s: a, responsibleName }: SpecRow): KanoSpecDto {
   return {
     id: a.id,
+    projectId: a.projectId,
+    createdById: a.createdById,
+    kanoRequestId: a.kanoRequestId,
     label: a.label,
     isCompleted: a.isCompleted,
     completedAt: a.completedAt ? a.completedAt.toISOString() : null,
@@ -61,6 +66,7 @@ async function loadSpecs(tx: DbOrTx, requestIds: string[]): Promise<Map<string, 
     .where(inArray(kanoRequestSpecs.kanoRequestId, requestIds))
     .orderBy(asc(kanoRequestSpecs.sortOrder), asc(kanoRequestSpecs.createdAt));
   for (const a of rows) {
+    if (!a.s.kanoRequestId) continue;
     const list = byRequest.get(a.s.kanoRequestId) ?? [];
     list.push(toSpecDto(a));
     byRequest.set(a.s.kanoRequestId, list);
@@ -72,7 +78,13 @@ async function loadSpecs(tx: DbOrTx, requestIds: string[]): Promise<Map<string, 
  * Makes the stored spec checklist equal to the input: rows missing from the input are deleted, rows with an id are
  * updated, rows without one are inserted. Array order becomes sort_order. completed_at follows is_completed.
  */
-async function syncSpecs(tx: DbOrTx, requestId: string, input: KanoSpecInput[]) {
+async function syncSpecs(
+  tx: DbOrTx,
+  actorId: string,
+  projectId: string,
+  requestId: string,
+  input: KanoSpecInput[],
+) {
   const existing = await tx
     .select()
     .from(kanoRequestSpecs)
@@ -110,6 +122,8 @@ async function syncSpecs(tx: DbOrTx, requestId: string, input: KanoSpecInput[]) 
         const done = a.isCompleted ?? false;
         return {
           id: a.id,
+          projectId,
+          createdById: (a.id && byId.get(a.id)?.createdById) || actorId,
           kanoRequestId: requestId,
           label: a.label,
           isCompleted: done,
@@ -255,13 +269,17 @@ export async function createKano(
       },
       tx,
     );
-    await syncSpecs(tx, row.id, input.specs ?? []);
+    await syncSpecs(tx, actor.id, targetProjectId, row.id, input.specs ?? []);
     return row.id;
   });
   return getKano(id);
 }
 
-export async function updateKano(id: string, patch: UpdateKanoInput): Promise<KanoDto> {
+export async function updateKano(
+  actor: Actor,
+  id: string,
+  patch: UpdateKanoInput,
+): Promise<KanoDto> {
   await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -274,20 +292,160 @@ export async function updateKano(id: string, patch: UpdateKanoInput): Promise<Ka
     await assertResponsible(tx, patch.responsibleId, current.responsibleId);
     const { projectId: nextProjectId, specs, ...rest } = patch;
     const set: Partial<typeof kanoRequests.$inferInsert> = { ...rest };
+    let effectiveProjectId = current.projectId;
     if (nextProjectId !== undefined && nextProjectId !== current.projectId) {
       await assertWritable(tx, nextProjectId);
       set.projectId = nextProjectId;
       set.seq = await nextSeq(tx, nextProjectId, "req");
+      effectiveProjectId = nextProjectId;
     }
     for (const k of Object.keys(set) as Array<keyof typeof set>) {
       if (set[k] === undefined) delete set[k];
     }
     if (Object.keys(set).length > 0) {
       await tx.update(kanoRequests).set(set).where(eq(kanoRequests.id, id));
+      if (set.projectId !== undefined) {
+        await tx
+          .update(kanoRequestSpecs)
+          .set({ projectId: set.projectId })
+          .where(eq(kanoRequestSpecs.kanoRequestId, id));
+      }
     }
-    if (specs !== undefined) await syncSpecs(tx, id, specs);
+    if (specs !== undefined) await syncSpecs(tx, actor.id, effectiveProjectId, id, specs);
   });
   return getKano(id);
+}
+
+/** Lists Kano specs for one project (or all visible projects), optionally filtered to untagged only. */
+export async function listKanoSpecs(
+  projectId: string | undefined,
+  opts: { scope?: ProjectScope; untaggedOnly?: boolean } = {},
+): Promise<KanoSpecDto[]> {
+  const where: SQL[] = projectId ? [eq(kanoRequestSpecs.projectId, projectId)] : [];
+  const inScope = scopeCondition(kanoRequestSpecs.projectId, opts.scope ?? null);
+  if (inScope) where.push(inScope);
+  if (opts.untaggedOnly) where.push(isNull(kanoRequestSpecs.kanoRequestId));
+  const rows = await db
+    .select({ s: kanoRequestSpecs, responsibleName: users.fullName })
+    .from(kanoRequestSpecs)
+    .leftJoin(users, eq(users.id, kanoRequestSpecs.responsibleId))
+    .where(where.length > 0 ? and(...where) : undefined)
+    .orderBy(asc(kanoRequestSpecs.sortOrder), asc(kanoRequestSpecs.createdAt));
+  return rows.map(toSpecDto);
+}
+
+async function assertKanoParentInProject(tx: DbOrTx, kanoRequestId: string, projectId: string) {
+  const [parent] = await tx
+    .select({ projectId: kanoRequests.projectId })
+    .from(kanoRequests)
+    .where(eq(kanoRequests.id, kanoRequestId))
+    .limit(1);
+  if (!parent || parent.projectId !== projectId) {
+    throw unprocessable("Kano request does not belong to this project");
+  }
+}
+
+/** Creates a Kano spec directly in a project; `kanoRequestId` is optional/nullable. */
+export async function createKanoSpec(
+  actor: Actor,
+  projectId: string,
+  input: CreateKanoSpecInput,
+): Promise<KanoSpecDto> {
+  return db.transaction(async (tx) => {
+    await assertWritable(tx, projectId);
+    const parentId = input.kanoRequestId ?? null;
+    if (parentId) await assertKanoParentInProject(tx, parentId, projectId);
+    await assertResponsible(tx, input.responsibleId);
+    const done = input.isCompleted ?? false;
+    assertCompletionAllowed("PENDING", { wasCompleted: false, willComplete: done });
+    const [row] = await tx
+      .insert(kanoRequestSpecs)
+      .values({
+        projectId,
+        createdById: actor.id,
+        kanoRequestId: parentId,
+        label: input.label,
+        isCompleted: done,
+        completedAt: done ? new Date() : null,
+        sortOrder: 0,
+        ...sprintColumns(input),
+        responsibleId: input.responsibleId ?? null,
+      })
+      .returning();
+    if (!row) throw new Error("insert returned no row");
+    const [who] = row.responsibleId
+      ? await tx
+          .select({ fullName: users.fullName })
+          .from(users)
+          .where(eq(users.id, row.responsibleId))
+      : [];
+    return toSpecDto({ s: row, responsibleName: who?.fullName ?? null });
+  });
+}
+
+/** Updates one Kano spec (standalone or parent-linked): supports tagging/re-tagging/untagging and ticking. */
+export async function updateKanoSpec(
+  specId: string,
+  patch: UpdateKanoSpecInput,
+  expectedRequestId?: string,
+): Promise<KanoSpecDto> {
+  if (Object.keys(patch).length === 0) throw unprocessable("Nothing to change");
+  return db.transaction(async (tx) => {
+    const [cur] = await tx
+      .select()
+      .from(kanoRequestSpecs)
+      .where(eq(kanoRequestSpecs.id, specId))
+      .for("update")
+      .limit(1);
+    if (!cur) throw notFound("Spec");
+    if (expectedRequestId !== undefined && cur.kanoRequestId !== expectedRequestId) {
+      throw notFound("Spec");
+    }
+    await assertWritable(tx, cur.projectId);
+    if (patch.kanoRequestId !== undefined && patch.kanoRequestId !== null) {
+      await assertKanoParentInProject(tx, patch.kanoRequestId, cur.projectId);
+    }
+    if (patch.responsibleId !== undefined) {
+      await assertResponsible(tx, patch.responsibleId, cur.responsibleId);
+    }
+    if (patch.isCompleted !== undefined) {
+      assertCompletionAllowed(cur.pmApproval, {
+        wasCompleted: cur.isCompleted,
+        willComplete: patch.isCompleted,
+      });
+    }
+    const sprintCols = sprintColumnsOrUndefined({
+      sprintKey: patch.sprintKey,
+      targetDate: patch.targetDate,
+    });
+    const set: Record<string, unknown> = {
+      ...(patch.kanoRequestId !== undefined ? { kanoRequestId: patch.kanoRequestId } : {}),
+      ...(patch.label !== undefined ? { label: patch.label } : {}),
+      ...(patch.responsibleId !== undefined ? { responsibleId: patch.responsibleId } : {}),
+      ...(sprintCols ?? {}),
+      ...(patch.isCompleted !== undefined
+        ? {
+            isCompleted: patch.isCompleted,
+            completedAt: patch.isCompleted
+              ? sql`coalesce(${kanoRequestSpecs.completedAt}, now())`
+              : null,
+          }
+        : {}),
+    };
+    const [row] = await tx
+      .update(kanoRequestSpecs)
+      .set(set)
+      .where(eq(kanoRequestSpecs.id, specId))
+      .returning();
+    if (!row) throw notFound("Spec");
+    const [who] = row.responsibleId
+      ? await tx
+          .select({ fullName: users.fullName })
+          .from(users)
+          .where(eq(users.id, row.responsibleId))
+      : [];
+    return toSpecDto({ s: row, responsibleName: who?.fullName ?? null });
+  });
 }
 
 /** Flips one spec without touching the request. completed_at is set on first completion, cleared on undo. */
@@ -296,35 +454,21 @@ export async function setKanoSpecCompleted(
   specId: string,
   isCompleted: boolean,
 ): Promise<KanoDto> {
+  await updateKanoSpec(specId, { isCompleted }, requestId);
+  return getKano(requestId);
+}
+
+export async function deleteKanoSpec(specId: string): Promise<void> {
   await db.transaction(async (tx) => {
-    const [req] = await tx
-      .select({ projectId: kanoRequests.projectId })
-      .from(kanoRequests)
-      .where(eq(kanoRequests.id, requestId))
-      .limit(1);
-    if (!req) throw notFound("Request");
-    await assertWritable(tx, req.projectId);
     const [cur] = await tx
-      .select({ pmApproval: kanoRequestSpecs.pmApproval, isCompleted: kanoRequestSpecs.isCompleted })
+      .select({ projectId: kanoRequestSpecs.projectId })
       .from(kanoRequestSpecs)
-      .where(and(eq(kanoRequestSpecs.id, specId), eq(kanoRequestSpecs.kanoRequestId, requestId)))
+      .where(eq(kanoRequestSpecs.id, specId))
       .limit(1);
     if (!cur) throw notFound("Spec");
-    assertCompletionAllowed(cur.pmApproval, {
-      wasCompleted: cur.isCompleted,
-      willComplete: isCompleted,
-    });
-    const [row] = await tx
-      .update(kanoRequestSpecs)
-      .set({
-        isCompleted,
-        completedAt: isCompleted ? sql`coalesce(${kanoRequestSpecs.completedAt}, now())` : null,
-      })
-      .where(and(eq(kanoRequestSpecs.id, specId), eq(kanoRequestSpecs.kanoRequestId, requestId)))
-      .returning({ id: kanoRequestSpecs.id });
-    if (!row) throw notFound("Spec");
+    await assertWritable(tx, cur.projectId);
+    await tx.delete(kanoRequestSpecs).where(eq(kanoRequestSpecs.id, specId));
   });
-  return getKano(requestId);
 }
 
 export async function deleteKano(id: string): Promise<void> {

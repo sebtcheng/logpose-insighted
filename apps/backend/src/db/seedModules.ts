@@ -500,6 +500,8 @@ export async function seedModules(c: ModuleSeedContext): Promise<void> {
     if (r[5]) {
       const done = r[4] === "mitigated" || r[4] === "closed";
       await db.insert(raidMitigatingActions).values({
+        projectId: c.projectId,
+        createdById: c.pmId,
         raidItemId: item.id,
         description: r[5],
         isCompleted: done,

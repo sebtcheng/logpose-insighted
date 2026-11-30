@@ -24,7 +24,7 @@ describe("DeleteButton", () => {
   it("stops event propagation and invokes onConfirm when confirmed", () => {
     const parentClick = vi.fn();
     const onConfirm = vi.fn();
-    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
 
     const container = document.createElement("div");
     document.body.appendChild(container);
@@ -49,7 +49,7 @@ describe("DeleteButton", () => {
     });
 
     expect(parentClick).not.toHaveBeenCalled();
-    expect(window.confirm).toHaveBeenCalledWith("Delete item?");
+    expect(confirmSpy).toHaveBeenCalledWith("Delete item?");
     expect(onConfirm).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());

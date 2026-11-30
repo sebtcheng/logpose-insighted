@@ -4,7 +4,9 @@ import type {
   CreateOpportunityInput,
   CreateOutcomeInput,
   CreateSolutionInput,
+  OpportunityDto,
   OstTreeDto,
+  OutcomeDto,
   UpdateOpportunityInput,
   UpdateOutcomeInput,
   UpdateSolutionInput,
@@ -22,7 +24,7 @@ export const useOstTree = (projectId: string | undefined) =>
   });
 export const useCreateOutcome = (projectId: string) =>
   useAdminMutation(
-    (v: CreateOutcomeInput) => api.post(`/projects/${projectId}/ost/outcomes`, v),
+    (v: CreateOutcomeInput) => api.post<OutcomeDto>(`/projects/${projectId}/ost/outcomes`, v),
     ["ost"],
   );
 export const useUpdateOutcome = () =>
@@ -35,7 +37,7 @@ export const useDeleteOutcome = () =>
 export const useCreateOpportunity = () =>
   useAdminMutation(
     (v: { outcomeId: string; input: CreateOpportunityInput }) =>
-      api.post(`/ost/outcomes/${v.outcomeId}/opportunities`, v.input),
+      api.post<OpportunityDto>(`/ost/outcomes/${v.outcomeId}/opportunities`, v.input),
     ["ost"],
   );
 export const useUpdateOpportunity = () =>
@@ -50,6 +52,12 @@ export const useCreateSolution = () =>
   useAdminMutation(
     (v: { opportunityId: string; input: CreateSolutionInput }) =>
       api.post(`/ost/opportunities/${v.opportunityId}/solutions`, v.input),
+    ["ost"],
+  );
+export const useCreateProjectSolution = () =>
+  useAdminMutation(
+    (v: { projectId: string; input: CreateSolutionInput }) =>
+      api.post(`/projects/${v.projectId}/ost/solutions`, v.input),
     ["ost"],
   );
 export const useUpdateSolution = () =>

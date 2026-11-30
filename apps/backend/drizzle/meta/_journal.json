@@ -267,6 +267,13 @@
       "when": 1795237437158,
       "tag": "0038_ref_sprints",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796025000000,
+      "tag": "0039_decouple_module_tasks",
+      "breakpoints": true
     }
   ]
 }

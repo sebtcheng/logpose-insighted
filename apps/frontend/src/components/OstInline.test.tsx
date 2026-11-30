@@ -39,6 +39,7 @@ const baseTree = (): OstTreeDto => ({
   solutions: [
     {
       id: "s1",
+      projectId: "p1",
       opportunityId: "p1",
       code: "OST-01",
       title: "Onboarding checklist",
@@ -54,6 +55,7 @@ const baseTree = (): OstTreeDto => ({
     },
     {
       id: "s2",
+      projectId: "p1",
       opportunityId: "p1",
       code: "OST-02",
       title: "Guided first lesson",
@@ -220,16 +222,21 @@ describe("OstActionBar", () => {
 });
 
 describe.each(["card", "table"] as const)("inline solution ticks in the %s view", (view) => {
-  it("shows each solution as a checkbox, with the first one ticked", async () => {
+  const s1Idx = view === "table" ? 1 : 0;
+  const s2Idx = view === "table" ? 0 : 1;
+
+  it("shows each solution as a checkbox, with the validated one ticked", async () => {
     const { host } = await mount(view);
-    expect(boxes(host).map((b) => b.checked)).toEqual([true, false]);
+    expect(boxes(host).map((b) => b.checked)).toEqual(
+      view === "table" ? [false, true] : [true, false],
+    );
     expect(host.textContent).not.toMatch(/assumption|sub-opportunit/i);
     expect(host.querySelector('[role="toolbar"]')).not.toBeNull();
   });
 
   it("ticks through the solution PATCH endpoint and updates the checkbox", async () => {
     const { host } = await mount(view);
-    act(() => boxes(host)[1]?.click());
+    act(() => boxes(host)[s2Idx]?.click());
     await flush();
     expect(patch).toHaveBeenCalledWith("/ost/solutions/s2", { validationStatus: "validated" });
     expect(boxes(host).map((b) => b.checked)).toEqual([true, true]);
@@ -237,7 +244,7 @@ describe.each(["card", "table"] as const)("inline solution ticks in the %s view"
 
   it("unticks back to planned", async () => {
     const { host } = await mount(view);
-    act(() => boxes(host)[0]?.click());
+    act(() => boxes(host)[s1Idx]?.click());
     await flush();
     expect(patch).toHaveBeenCalledWith("/ost/solutions/s1", { validationStatus: "planned" });
     expect(boxes(host).map((b) => b.checked)).toEqual([false, false]);
@@ -246,10 +253,12 @@ describe.each(["card", "table"] as const)("inline solution ticks in the %s view"
   it("rolls the tick back when the request fails", async () => {
     patch.mockImplementation(() => Promise.reject(new Error("nope")));
     const { host } = await mount(view);
-    act(() => boxes(host)[1]?.click());
+    act(() => boxes(host)[s2Idx]?.click());
     await flush();
     expect(patch).toHaveBeenCalledTimes(1);
-    expect(boxes(host).map((b) => b.checked)).toEqual([true, false]);
+    expect(boxes(host).map((b) => b.checked)).toEqual(
+      view === "table" ? [false, true] : [true, false],
+    );
   });
 });
 
@@ -296,7 +305,7 @@ describe("solution ticks keep the cache in sync across views", () => {
         }),
     );
     const { host, qc } = await mount("table");
-    act(() => boxes(host)[1]?.click());
+    act(() => boxes(host)[0]?.click());
     await flush();
     const cached = qc.getQueryData<OstTreeDto>(KEY);
     expect(cached?.solutions.find((x) => x.id === "s2")?.validationStatus).toBe("validated");
@@ -311,43 +320,33 @@ describe("OstTable column inventory", () => {
       [...tr.querySelectorAll("td")].map((td) => td.textContent ?? ""),
     );
 
-  it("renders a dedicated header per column, with a labelled Actions column", async () => {
+  it("renders a flat one-row-per-solution table without parent columns, incomplete first", async () => {
     server = {
       ...server,
       outcomes: [{ ...server.outcomes[0]! }],
     };
     const { host } = await mount("table");
-    const heads = [...host.querySelectorAll("thead th")].map((th) => th.textContent);
-    expect(heads).toEqual([
-      "Level",
-      "Item",
-      "Project",
-      "Details",
-      "Owner",
-      "Progress / Target",
-      "Status",
-      "Actions",
-    ]);
-    const [outcome, opportunity, solution] = cells(host);
-    // Outcome: project name, no owner, no target date.
-    expect(outcome?.[2]).toBe("Student Engagement Analytics");
-    expect(outcome?.[4]).toBe("—");
-    expect(outcome?.[5]).toBe("—");
-    // Requirement: solution coverage in Progress, workflow badge only in Status.
-    expect(opportunity?.[2]).toBe("—");
-    expect(opportunity?.[5]).toBe("2/3 solutions");
-    expect(opportunity?.[6]).toBe("—");
-    // Solution: owner and validation ratio in their own columns, status stays a badge.
-    expect(solution?.[4]).toBe("Ana Reyes");
-    expect(solution?.[5]).toBe("1/1 validated");
-    expect(solution?.[6]).toMatch(/validated/i);
-    expect(solution?.[3]).not.toContain("Ana Reyes");
+    const heads = [...host.querySelectorAll("thead th")].map((th) =>
+      (th.textContent ?? "").replace(/[↑↓↕]/g, "").trim(),
+    );
+    expect(heads).toEqual(["Solution", "Project", "Owner", "Sprint / Target", "Status", "Actions"]);
+    const rows = cells(host);
+    expect(rows).toHaveLength(2);
+    const [openSol, doneSol] = rows;
+    expect(openSol?.[0]).toContain("OST-02");
+    expect(openSol?.[1]).toBe("Student Engagement Analytics");
+    expect(openSol?.[2]).toBe("—");
+    expect(doneSol?.[0]).toContain("OST-01");
+    expect(doneSol?.[0]).toContain("Onboarding checklist");
+    expect(doneSol?.[1]).toBe("Student Engagement Analytics");
+    expect(doneSol?.[2]).toBe("Ana Reyes");
+    expect(doneSol?.[4]).toMatch(/validated/i);
   });
 
-  it("keeps inline solution ticking working from the Details column", async () => {
+  it("keeps inline solution ticking working from the Solution column", async () => {
     const { host } = await mount("table");
-    expect(boxes(host).map((b) => b.checked)).toEqual([true, false]);
-    act(() => boxes(host)[1]?.click());
+    expect(boxes(host).map((b) => b.checked)).toEqual([false, true]);
+    act(() => boxes(host)[0]?.click());
     await flush();
     expect(patch).toHaveBeenCalled();
   });
@@ -358,11 +357,11 @@ describe.each(["card", "table"] as const)("OST as a team member in the %s view",
     asPm = true;
   });
 
-  it("can add, edit and tick but not delete or convert", async () => {
+  it("can edit and tick but not delete or convert", async () => {
     asPm = false;
     const { host } = await mount(view);
     const labels = [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(labels).toContain("Add solution");
+    if (view === "card") expect(labels).toContain("Add solution");
     expect(labels).toContain("Edit");
     expect(labels).not.toContain("Delete");
     expect(labels).not.toContain("Convert to story");

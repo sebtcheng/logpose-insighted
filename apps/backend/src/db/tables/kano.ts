@@ -13,7 +13,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, pk, updatedAt } from "./columns";
-import { moduleBase, users } from "./core";
+import { moduleBase, projects, users } from "./core";
 import { kanoCategory } from "./enums";
 
 /** Kano Request Tracker. */
@@ -54,9 +54,15 @@ export const kanoRequestSpecs = pgTable(
   "kano_request_specs",
   {
     id: pk(),
-    kanoRequestId: uuid("kano_request_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => kanoRequests.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdById: uuid("created_by_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    kanoRequestId: uuid("kano_request_id").references(() => kanoRequests.id, {
+      onDelete: "set null",
+    }),
     label: text("label").notNull(),
     isCompleted: boolean("is_completed").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }),
@@ -74,6 +80,7 @@ export const kanoRequestSpecs = pgTable(
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("kano_request_specs_project_request_idx").on(t.projectId, t.kanoRequestId),
     index("kano_request_specs_request_idx").on(t.kanoRequestId, t.sortOrder),
     index("kano_request_specs_responsible_idx").on(t.responsibleId),
     check("kano_request_specs_label_not_empty", sql`char_length(btrim(${t.label})) > 0`),

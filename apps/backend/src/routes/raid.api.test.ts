@@ -333,5 +333,77 @@ describe("RAID API", () => {
       const list = json<{ items: RaidItemDto[] }>(await pm.get(base())).items;
       expect(list.find((i) => i.id === item.id)?.mitigatingActions[0]?.description).toBe("Listed");
     });
+
+    it("supports standalone actions, tagging/re-tagging/untagging, cross-project rejection, and ON DELETE SET NULL", async () => {
+      // Standalone creation with only description required.
+      const createdRes = await member
+        .post(`/api/projects/${f.project.id}/raid/mitigating-actions`)
+        .send({ description: "Standalone RAID task" });
+      expect(createdRes.status).toBe(201);
+      const action = json<{
+        id: string;
+        projectId: string;
+        createdById: string;
+        raidItemId: string | null;
+        description: string;
+      }>(createdRes);
+      expect(action).toMatchObject({
+        projectId: f.project.id,
+        createdById: f.m1.id,
+        raidItemId: null,
+        description: "Standalone RAID task",
+      });
+
+      // Appears in untaggedActions on GET /projects/:id/raid.
+      const beforeTag = json<{
+        items: RaidItemDto[];
+        untaggedActions: Array<{ id: string; raidItemId: string | null }>;
+      }>(await pm.get(base()));
+      expect(beforeTag.untaggedActions.some((a) => a.id === action.id)).toBe(true);
+
+      // Cross-project parent id is rejected on create and patch.
+      const otherItem = json<RaidItemDto>(
+        await pm.post(`/api/projects/${f.otherProject.id}/raid`).send(body),
+      );
+      expect(
+        (
+          await pm
+            .post(`/api/projects/${f.project.id}/raid/mitigating-actions`)
+            .send({ description: "Cross project", raidItemId: otherItem.id })
+        ).status,
+      ).toBe(422);
+      expect(
+        (
+          await pm
+            .patch(`/api/raid/mitigating-actions/${action.id}`)
+            .send({ raidItemId: otherItem.id })
+        ).status,
+      ).toBe(422);
+
+      // Tag to item1, re-tag to item2, then untag.
+      const item1 = await create([]);
+      const item2 = await create([]);
+      const tagged = await member
+        .patch(`/api/raid/mitigating-actions/${action.id}`)
+        .send({ raidItemId: item1.id });
+      expect(tagged.status).toBe(200);
+      expect(json<{ raidItemId: string | null }>(tagged).raidItemId).toBe(item1.id);
+
+      const retagged = await pm
+        .patch(`/api/raid/${item1.id}/mitigating-actions/${action.id}`)
+        .send({ raidItemId: item2.id });
+      expect(retagged.status).toBe(200);
+      expect(json<{ raidItemId: string | null }>(retagged).raidItemId).toBe(item2.id);
+
+      // Deleting parent RAID item untags the action instead of deleting it (ON DELETE SET NULL).
+      expect((await pm.delete(`/api/raid/${item2.id}`)).status).toBe(204);
+      const afterDelete = json<{
+        items: RaidItemDto[];
+        untaggedActions: Array<{ id: string; raidItemId: string | null }>;
+      }>(await pm.get(base()));
+      const survived = afterDelete.untaggedActions.find((a) => a.id === action.id);
+      expect(survived).toBeDefined();
+      expect(survived?.raidItemId).toBeNull();
+    });
   });
 });

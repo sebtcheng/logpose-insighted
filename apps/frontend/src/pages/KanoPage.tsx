@@ -7,17 +7,18 @@ import {
   Select,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   Textarea,
+  TextInput,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useDisclosure } from "@mantine/hooks";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { KANO_CATEGORIES, KANO_LABELS, type KanoCategory, type KanoDto } from "@myapp/shared";
 import {
   useCreateKano,
+  useCreateKanoSpec,
   useCurrentProject,
   useDeleteKano,
   useKano,
@@ -32,11 +33,16 @@ import {
   draftsToSpecs,
   KanoSpecChecklist,
   KanoSpecsField,
+  kanoTagLabel,
   type KanoSpecDraft,
   specsToDrafts,
+  UntaggedKanoSpecList,
 } from "../components/KanoSpecs";
 import { SideModal } from "../components/SideModal";
+import { SprintSelect } from "../components/SprintSelect";
+import { KanoTable } from "../components/KanoTable";
 import { ViewModeToggle } from "../components/ViewModeToggle";
+import { UNTAGGED_FILTER } from "../lib/flatModuleTables";
 import { useViewMode } from "../lib/viewMode";
 
 const CATEGORY_OPTIONS = KANO_CATEGORIES.map((c) => ({ value: c, label: KANO_LABELS[c] }));
@@ -245,8 +251,8 @@ export function EditModal({
               }}
             />
             <Button variant="default" onClick={onClose}>
-                Cancel
-              </Button>
+              Cancel
+            </Button>
             <Button type="submit" loading={update.isPending}>
               Save
             </Button>
@@ -254,6 +260,142 @@ export function EditModal({
         </Stack>
       </form>
     </SideModal>
+  );
+}
+
+function QuickKanoSpecBar({
+  projectId,
+  requests,
+  disabled,
+}: {
+  projectId: string | undefined;
+  requests: KanoDto[];
+  disabled: boolean;
+}) {
+  const projects = useProjects();
+  const users = useUsers();
+  const createSpec = useCreateKanoSpec();
+  const [label, setLabel] = useState("");
+  const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
+  const [kanoRequestId, setKanoRequestId] = useState<string | null>(null);
+  const [responsibleId, setResponsibleId] = useState<string | null>(null);
+  const [sprintKey, setSprintKey] = useState("");
+
+  const projectOptions = useMemo(
+    () =>
+      (projects.data ?? [])
+        .filter((p) => !p.archivedAt)
+        .map((p) => ({ value: p.id, label: p.name })),
+    [projects.data],
+  );
+  const activeProjectId =
+    (pickedProjectId && projectOptions.some((p) => p.value === pickedProjectId)
+      ? pickedProjectId
+      : null) ??
+    projectId ??
+    projectOptions[0]?.value ??
+    null;
+
+  const tagOptions = useMemo(
+    () =>
+      activeProjectId
+        ? requests
+            .filter((r) => r.projectId === activeProjectId)
+            .map((r) => ({ value: r.id, label: kanoTagLabel(r) }))
+        : [],
+    [requests, activeProjectId],
+  );
+  const staffOptions = useMemo(
+    () =>
+      (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
+    [users.data],
+  );
+
+  if (disabled || !activeProjectId) return null;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = label.trim();
+    if (!trimmed) return;
+    createSpec.mutate(
+      {
+        projectId: activeProjectId,
+        input: {
+          label: trimmed,
+          kanoRequestId: kanoRequestId || null,
+          responsibleId: responsibleId || null,
+          sprintKey: sprintKey || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          setLabel("");
+          setKanoRequestId(null);
+          setResponsibleId(null);
+          setSprintKey("");
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  };
+
+  return (
+    <Card withBorder p="sm" mb="md">
+      <form onSubmit={submit}>
+        <Group gap="xs" align="flex-end" wrap="wrap">
+          <TextInput
+            aria-label="Quick-add revision spec"
+            placeholder="Quick-add a revision spec..."
+            style={{ flex: 1, minWidth: 220 }}
+            maxLength={500}
+            value={label}
+            onChange={(e) => setLabel(e.currentTarget.value)}
+          />
+          <Select
+            aria-label="Quick-add project"
+            placeholder="Project"
+            allowDeselect={false}
+            searchable
+            w={180}
+            data={projectOptions}
+            value={activeProjectId}
+            onChange={(nextPid) => {
+              setPickedProjectId(nextPid);
+              setKanoRequestId(null);
+            }}
+          />
+          <Select
+            aria-label="Tag request (optional)"
+            placeholder="Tag request (optional)"
+            clearable
+            searchable
+            w={210}
+            data={tagOptions}
+            value={kanoRequestId}
+            onChange={setKanoRequestId}
+          />
+          <Select
+            aria-label="Responsible (optional)"
+            placeholder="Responsible"
+            clearable
+            searchable
+            w={165}
+            data={staffOptions}
+            value={responsibleId}
+            onChange={setResponsibleId}
+          />
+          <SprintSelect
+            aria-label="Sprint (optional)"
+            width={220}
+            value={sprintKey}
+            onChange={setSprintKey}
+          />
+          <Button type="submit" loading={createSpec.isPending} disabled={!label.trim()}>
+            Add task
+          </Button>
+        </Group>
+      </form>
+    </Card>
   );
 }
 
@@ -298,7 +440,7 @@ function KanoCards({
               </Badge>
             ) : null}
           </Group>
-          <KanoSpecChecklist request={r} editable={canEdit} />
+          <KanoSpecChecklist request={r} editable={canEdit} allRequests={items} />
           {canEdit ? (
             <Group mt="sm" justify="flex-end">
               <Button
@@ -333,10 +475,23 @@ export function KanoPage() {
     sort: (params.get("sort") as "newest" | "code" | null) ?? "newest",
   };
   const query = useKano(isAll ? "all" : project?.id, filters);
-  const [viewMode, setViewMode] = useViewMode("card");
+  const [viewMode, setViewMode] = useViewMode("table");
+  const [parentFilter, setParentFilter] = useState<string | null>(null);
   const [submitOpen, submit] = useDisclosure(false);
   const [editing, setEditing] = useState<KanoDto | null>(null);
   const readOnly = !project || !!project.archivedAt;
+
+  const projectsById = useMemo(
+    () => new Map((allProjects.data ?? []).map((p) => [p.id, { name: p.name, code: p.code }])),
+    [allProjects.data],
+  );
+  const parentFilterOptions = useMemo(
+    () => [
+      { value: UNTAGGED_FILTER, label: "Untagged" },
+      ...(query.data?.items ?? []).map((r) => ({ value: r.id, label: kanoTagLabel(r) })),
+    ],
+    [query.data?.items],
+  );
 
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -375,9 +530,25 @@ export function KanoPage() {
             .filter((p) => !p.archivedAt)
             .map((p) => ({ value: p.id, label: p.name }))}
           value={isAll ? null : (project?.id ?? null)}
-          onChange={(v) => setParam("project", v ?? "all")}
+          onChange={(v) => {
+            setParam("project", v ?? "all");
+            setParentFilter(null);
+          }}
           w={170}
         />
+        {viewMode === "table" ? (
+          <Select
+            label="Request"
+            aria-label="Filter by parent request"
+            clearable
+            searchable
+            placeholder="All requests"
+            data={parentFilterOptions}
+            value={parentFilter}
+            onChange={setParentFilter}
+            w={240}
+          />
+        ) : null}
         <Select
           label="Sort by"
           allowDeselect={false}
@@ -399,70 +570,50 @@ export function KanoPage() {
           <ViewModeToggle value={viewMode} onChange={setViewMode} />
         </div>
       </Group>
-      <QueryState query={query} isEmpty={(d) => d.length === 0} empty="No requests match.">
-        {(items) =>
-          viewMode === "card" ? (
-            <KanoCards items={items} canEdit={!readOnly} onEdit={setEditing} />
+      <QuickKanoSpecBar
+        key={isAll ? "all" : (project?.id ?? "none")}
+        projectId={project?.id}
+        requests={query.data?.items ?? []}
+        disabled={readOnly}
+      />
+      <QueryState
+        query={query}
+        isEmpty={(d) => d.items.length === 0 && d.untaggedSpecs.length === 0}
+        empty="No requests match."
+      >
+        {({ items, untaggedSpecs }) =>
+          viewMode === "table" ? (
+            <KanoTable
+              items={items}
+              untaggedSpecs={untaggedSpecs}
+              editable={!readOnly}
+              parentFilter={parentFilter}
+              projectsById={projectsById}
+              onEditParent={setEditing}
+            />
           ) : (
-            <Table.ScrollContainer minWidth={900}>
-              <Table verticalSpacing="xs" highlightOnHover>
-                <Table.Thead>
-                  <Table.Tr>
-                    <Table.Th>ID</Table.Th>
-                    <Table.Th>Request</Table.Th>
-                    <Table.Th>Category</Table.Th>
-                    <Table.Th />
-                  </Table.Tr>
-                </Table.Thead>
-                <Table.Tbody>
-                  {items.map((r) => (
-                    <Table.Tr
-                      key={r.id}
-                      style={!readOnly ? { cursor: "pointer" } : undefined}
-                      onClick={!readOnly ? () => setEditing(r) : undefined}
-                    >
-                      <Table.Td>
-                        <Text size="sm" fw={600}>
-                          {r.code}
-                        </Text>
-                        <Text size="xs" c="dimmed">
-                          {r.projectName}
-                        </Text>
-                      </Table.Td>
-                      <Table.Td maw={380}>
-                        <Text size="sm">{r.revisionRequest}</Text>
-                        <KanoSpecChecklist request={r} editable={!readOnly} />
-                      </Table.Td>
-                      <Table.Td>
-                        {r.kanoCategory ? (
-                          <Badge color={CATEGORY_COLOR[r.kanoCategory]} variant="light">
-                            {KANO_LABELS[r.kanoCategory]}
-                          </Badge>
-                        ) : (
-                          <Text size="sm" c="dimmed">
-                            Not evaluated
-                          </Text>
-                        )}
-                      </Table.Td>
-                      <Table.Td>
-                        {!readOnly ? (
-                          <Button
-                            size="compact-xs"
-                            variant="default"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditing(r);
-                            }}
-                          >
-                            Evaluate
-                          </Button>
-                        ) : null}
-                      </Table.Td>
-                    </Table.Tr>
-                  ))}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+            <Stack gap="md">
+              {untaggedSpecs.length > 0 ? (
+                <Card withBorder p="md">
+                  <Group justify="space-between" mb="xs">
+                    <Text size="sm" fw={600}>
+                      Untagged revision specs
+                    </Text>
+                    <Badge size="xs" variant="light">
+                      {untaggedSpecs.length}
+                    </Badge>
+                  </Group>
+                  <UntaggedKanoSpecList
+                    specs={untaggedSpecs}
+                    requests={items}
+                    editable={!readOnly}
+                  />
+                </Card>
+              ) : null}
+              {items.length === 0 ? null : (
+                <KanoCards items={items} canEdit={!readOnly} onEdit={setEditing} />
+              )}
+            </Stack>
           )
         }
       </QueryState>

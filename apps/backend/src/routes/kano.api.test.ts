@@ -324,5 +324,87 @@ describe("Kano API", () => {
       await approveAll(f.project.id);
       expect((await memberTick()).status).toBe(200);
     });
+
+    it("supports standalone specs, tagging/re-tagging/untagging, cross-project rejection, and ON DELETE SET NULL", async () => {
+      // Standalone creation with only label required.
+      const createdRes = await member
+        .post(`/api/projects/${f.project.id}/kano/specs`)
+        .send({ label: "Standalone Kano spec" });
+      expect(createdRes.status).toBe(201);
+      const spec = json<{
+        id: string;
+        projectId: string;
+        createdById: string;
+        kanoRequestId: string | null;
+        label: string;
+      }>(createdRes);
+      expect(spec).toMatchObject({
+        projectId: f.project.id,
+        createdById: f.m1.id,
+        kanoRequestId: null,
+        label: "Standalone Kano spec",
+      });
+
+      const beforeTag = json<{
+        items: KanoDto[];
+        untaggedSpecs: Array<{ id: string; kanoRequestId: string | null }>;
+      }>(await pm.get(base()));
+      expect(beforeTag.untaggedSpecs.some((s) => s.id === spec.id)).toBe(true);
+
+      // Cross-project kanoRequestId is rejected on create and patch.
+      const otherReq = json<KanoDto>(
+        await pm
+          .post(`/api/projects/${f.otherProject.id}/kano`)
+          .send({ revisionRequest: "Other project request" }),
+      );
+      expect(
+        (
+          await pm
+            .post(`/api/projects/${f.project.id}/kano/specs`)
+            .send({ label: "Cross project", kanoRequestId: otherReq.id })
+        ).status,
+      ).toBe(422);
+      expect(
+        (await pm.patch(`/api/kano/specs/${spec.id}`).send({ kanoRequestId: otherReq.id })).status,
+      ).toBe(422);
+
+      // Tagging updates parent completion rollup; untagging removes it from parent rollup.
+      const req1 = await submit({ revisionRequest: "Req 1" });
+      const req2 = await submit({ revisionRequest: "Req 2" });
+      await approveAll(f.project.id);
+      const tagged = await member
+        .patch(`/api/kano/specs/${spec.id}`)
+        .send({ kanoRequestId: req1.id, isCompleted: true });
+      expect(tagged.status).toBe(200);
+      expect(json<{ kanoRequestId: string | null }>(tagged).kanoRequestId).toBe(req1.id);
+
+      const listAfterTag = json<{ items: KanoDto[] }>(await pm.get(base())).items;
+      expect(listAfterTag.find((r) => r.id === req1.id)).toMatchObject({
+        specsTotal: 1,
+        specsCompleted: 1,
+        isComplete: true,
+      });
+      expect(listAfterTag.find((r) => r.id === req2.id)).toMatchObject({
+        specsTotal: 0,
+        isComplete: false,
+      });
+
+      // Re-tag to req2 via nested PATCH route.
+      const retagged = await pm
+        .patch(`/api/kano/${req1.id}/specs/${spec.id}`)
+        .send({ kanoRequestId: req2.id });
+      expect(retagged.status).toBe(200);
+      expect(json<{ kanoRequestId: string | null }>(retagged).kanoRequestId).toBe(req2.id);
+
+      // Deleting req2 untags the spec (ON DELETE SET NULL) instead of deleting it.
+      expect((await pm.delete(`/api/kano/${req2.id}`)).status).toBe(204);
+      const afterDelete = json<{
+        items: KanoDto[];
+        untaggedSpecs: Array<{ id: string; kanoRequestId: string | null }>;
+      }>(await pm.get(base()));
+      const survived = afterDelete.untaggedSpecs.find((s) => s.id === spec.id);
+      expect(survived).toBeDefined();
+      expect(survived?.kanoRequestId).toBeNull();
+    });
   });
 });

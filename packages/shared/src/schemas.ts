@@ -546,6 +546,24 @@ export const raidMitigatingActionInputSchema = z
     path: ["sprintKey"],
   });
 const mitigatingActionsInput = z.array(raidMitigatingActionInputSchema).max(MAX_MITIGATING_ACTIONS);
+export const createRaidMitigatingActionSchema = z.object({
+  raidItemId: id.nullish(),
+  description: text(500),
+  isCompleted: z.boolean().default(false),
+  targetDate: isoDate.nullish(),
+  sprintKey: sprintKeySchema.nullish(),
+  responsibleId: id.nullish(),
+});
+export const updateRaidMitigatingActionSchema = z
+  .object({
+    raidItemId: id.nullable(),
+    description: text(500),
+    isCompleted: z.boolean(),
+    targetDate: isoDate.nullable(),
+    sprintKey: sprintKeySchema.nullable(),
+    responsibleId: id.nullable(),
+  })
+  .partial();
 export const toggleMitigatingActionSchema = z.object({ isCompleted: z.boolean() });
 export const createRaidSchema = z.object({
   projectId: id.optional(),
@@ -577,23 +595,32 @@ export const raidListQuerySchema = z.object({
 });
 export type CreateRaidInput = z.infer<typeof createRaidSchema>;
 export type UpdateRaidInput = z.infer<typeof updateRaidSchema>;
+export type CreateRaidMitigatingActionInput = z.input<typeof createRaidMitigatingActionSchema>;
+export type UpdateRaidMitigatingActionInput = z.infer<typeof updateRaidMitigatingActionSchema>;
 export type RaidMitigatingActionDto = {
   id: string;
+  projectId: string;
+  createdById: string;
+  raidItemId: string | null;
   description: string;
   isCompleted: boolean;
   completedAt: string | null;
-  /** ISO date; null only for rows created before deadlines existed. */
+  /** ISO date; null only for rows created before deadlines existed or untagged quick tasks. */
   targetDate: string | null;
   sprintKey: string | null;
   sprintLabel: string | null;
   pmApproval: PmApproval;
-  /** Staff responsible; null only for rows whose parent item had no owner when the column was added. */
+  /** Staff responsible; null when unassigned. */
   responsibleId: string | null;
   responsibleName: string | null;
   sortOrder: number;
 };
 export type ToggleMitigatingActionInput = z.infer<typeof toggleMitigatingActionSchema>;
 export type RaidMitigatingActionInput = z.input<typeof raidMitigatingActionInputSchema>;
+export type RaidListResponse = {
+  items: RaidItemDto[];
+  untaggedActions: RaidMitigatingActionDto[];
+};
 export type RaidItemDto = {
   id: string;
   projectId: string;
