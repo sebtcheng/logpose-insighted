@@ -143,9 +143,9 @@ export async function loadWorkItems(
       db
         .select({ s: kanoRequestSpecs })
         .from(kanoRequestSpecs)
-        .innerJoin(kanoRequests, eq(kanoRequests.id, kanoRequestSpecs.kanoRequestId))
-        .innerJoin(projects, eq(projects.id, kanoRequests.projectId))
-        .where(and(live, ...projectFilter(kanoRequests.projectId))),
+        .innerJoin(projects, eq(projects.id, kanoRequestSpecs.projectId))
+        .leftJoin(kanoRequests, eq(kanoRequests.id, kanoRequestSpecs.kanoRequestId))
+        .where(and(live, ...projectFilter(kanoRequestSpecs.projectId))),
       db
         .select({ r: raidItems })
         .from(raidItems)
@@ -154,9 +154,9 @@ export async function loadWorkItems(
       db
         .select({ m: raidMitigatingActions })
         .from(raidMitigatingActions)
-        .innerJoin(raidItems, eq(raidItems.id, raidMitigatingActions.raidItemId))
-        .innerJoin(projects, eq(projects.id, raidItems.projectId))
-        .where(and(live, ...projectFilter(raidItems.projectId))),
+        .innerJoin(projects, eq(projects.id, raidMitigatingActions.projectId))
+        .leftJoin(raidItems, eq(raidItems.id, raidMitigatingActions.raidItemId))
+        .where(and(live, ...projectFilter(raidMitigatingActions.projectId))),
     ]);
 
     for (const { s, oppTitle } of solutions) {
@@ -197,7 +197,9 @@ export async function loadWorkItems(
     }
 
     const reqById = new Map(requests.map(({ r }) => [r.id, r]));
-    const reqsWithSpecs = new Set(specs.map(({ s }) => s.kanoRequestId));
+    const reqsWithSpecs = new Set(
+      specs.map(({ s }) => s.kanoRequestId).filter((id): id is string => id !== null),
+    );
     for (const { r } of requests) {
       if (reqsWithSpecs.has(r.id)) continue;
       raws.push({
@@ -215,18 +217,18 @@ export async function loadWorkItems(
       });
     }
     for (const { s } of specs) {
-      const parent = reqById.get(s.kanoRequestId);
-      if (!parent) continue;
+      const parent = s.kanoRequestId ? reqById.get(s.kanoRequestId) : undefined;
+      if (s.kanoRequestId && !parent) continue;
       raws.push({
         id: s.id,
         sourceModule: "kano",
         itemKind: "step",
         title: s.label,
-        parentTitle: `${parent.code} ${parent.revisionRequest}`,
-        parentId: parent.id,
-        projectId: parent.projectId,
-        assigneeId: s.responsibleId ?? parent.responsibleId,
-        dueDate: s.targetDate ?? parent.targetDate,
+        parentTitle: parent ? `${parent.code} ${parent.revisionRequest}` : null,
+        parentId: parent?.id ?? null,
+        projectId: s.projectId,
+        assigneeId: s.responsibleId ?? parent?.responsibleId ?? null,
+        dueDate: s.targetDate ?? parent?.targetDate ?? null,
         isCompleted: s.isCompleted,
         completedAt: s.completedAt,
         pmApproval: s.pmApproval,
@@ -235,7 +237,9 @@ export async function loadWorkItems(
     }
 
     const raidById = new Map(raids.map(({ r }) => [r.id, r]));
-    const raidsWithSteps = new Set(mitigations.map(({ m }) => m.raidItemId));
+    const raidsWithSteps = new Set(
+      mitigations.map(({ m }) => m.raidItemId).filter((id): id is string => id !== null),
+    );
     for (const { r } of raids) {
       if (raidsWithSteps.has(r.id)) continue;
       const done = r.status === "closed";
@@ -254,17 +258,17 @@ export async function loadWorkItems(
       });
     }
     for (const { m } of mitigations) {
-      const parent = raidById.get(m.raidItemId);
-      if (!parent) continue;
+      const parent = m.raidItemId ? raidById.get(m.raidItemId) : undefined;
+      if (m.raidItemId && !parent) continue;
       raws.push({
         id: m.id,
         sourceModule: "raid",
         itemKind: "step",
         title: m.description,
-        parentTitle: `${parent.code} ${parent.description}`,
-        parentId: parent.id,
-        projectId: parent.projectId,
-        assigneeId: m.responsibleId ?? parent.ownerId,
+        parentTitle: parent ? `${parent.code} ${parent.description}` : null,
+        parentId: parent?.id ?? null,
+        projectId: m.projectId,
+        assigneeId: m.responsibleId ?? parent?.ownerId ?? null,
         dueDate: m.targetDate,
         isCompleted: m.isCompleted,
         completedAt: m.completedAt,

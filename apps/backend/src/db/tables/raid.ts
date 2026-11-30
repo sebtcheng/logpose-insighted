@@ -14,7 +14,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { createdAt, pk, updatedAt } from "./columns";
-import { moduleBase, users } from "./core";
+import { moduleBase, projects, users } from "./core";
 import { raidStatus, raidType } from "./enums";
 
 /** RAID log. */
@@ -67,13 +67,17 @@ export const raidMitigatingActions = pgTable(
   "raid_mitigating_actions",
   {
     id: pk(),
-    raidItemId: uuid("raid_item_id")
+    projectId: uuid("project_id")
       .notNull()
-      .references(() => raidItems.id, { onDelete: "cascade" }),
+      .references(() => projects.id, { onDelete: "cascade" }),
+    createdById: uuid("created_by_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    raidItemId: uuid("raid_item_id").references(() => raidItems.id, { onDelete: "set null" }),
     description: text("description").notNull(),
     isCompleted: boolean("is_completed").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }),
-    // Nullable in the DB so rows created before this column existed stay valid; the API requires it on write.
+    // Nullable in the DB so rows created before this column existed stay valid; optional on standalone writes.
     targetDate: date("target_date", { mode: "string" }),
     // Weekly sprint (`YYYY-Snn`); target_date is kept equal to its Sunday end date. Null for legacy rows.
     sprintKey: text("sprint_key").references(() => refSprints.sprintKey, {
@@ -81,13 +85,14 @@ export const raidMitigatingActions = pgTable(
       onDelete: "set null",
     }),
     pmApproval: text("pm_approval").$type<"PENDING" | "APPROVED">().notNull().default("PENDING"),
-    // Staff responsible. Nullable like raid_items.owner_id (set null on user delete); the API requires it on write.
+    // Staff responsible. Nullable like raid_items.owner_id (set null on user delete).
     responsibleId: uuid("responsible_id").references(() => users.id, { onDelete: "set null" }),
     sortOrder: integer("sort_order").notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [
+    index("raid_mitigating_actions_project_raid_item_idx").on(t.projectId, t.raidItemId),
     index("raid_mitigating_actions_raid_item_idx").on(t.raidItemId, t.sortOrder),
     index("raid_mitigating_actions_responsible_idx").on(t.responsibleId),
     check(

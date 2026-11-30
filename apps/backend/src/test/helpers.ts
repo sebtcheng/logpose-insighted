@@ -158,9 +158,9 @@ export async function approveAll(projectId: string): Promise<void> {
     sql`update ost_solutions set pm_approval = 'APPROVED' where project_id = ${projectId}`,
   );
   await db.execute(
-    sql`update kano_request_specs set pm_approval = 'APPROVED' where kano_request_id in (select id from kano_requests where project_id = ${projectId})`,
+    sql`update kano_request_specs set pm_approval = 'APPROVED' where project_id = ${projectId}`,
   );
   await db.execute(
-    sql`update raid_mitigating_actions set pm_approval = 'APPROVED' where raid_item_id in (select id from raid_items where project_id = ${projectId})`,
+    sql`update raid_mitigating_actions set pm_approval = 'APPROVED' where project_id = ${projectId}`,
   );
 }

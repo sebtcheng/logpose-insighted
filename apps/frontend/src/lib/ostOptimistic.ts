@@ -30,5 +30,5 @@ export function outcomeSolutions(tree: OstTreeDto, outcomeId: string): SolutionD
   const oppIds = new Set(
     tree.opportunities.filter((o) => o.outcomeId === outcomeId).map((o) => o.id),
   );
-  return tree.solutions.filter((s) => oppIds.has(s.opportunityId));
+  return tree.solutions.filter((s) => s.opportunityId !== null && oppIds.has(s.opportunityId));
 }

@@ -1,10 +1,14 @@
 import { useRef } from "react";
 import { ActionIcon, Button, Checkbox, Group, Select, Stack, Text, TextInput } from "@mantine/core";
 import { MAX_KANO_SPECS, type KanoDto, type KanoSpecDto, type PmApproval } from "@myapp/shared";
-import { useToggleKanoSpec, useUsers } from "../api/hooks";
+import { useToggleKanoSpec, useUpdateKanoSpec, useUsers } from "../api/hooks";
+import { InlineTagPicker } from "./InlineTagPicker";
 import { approvalGateProps } from "./PmApprovalBadge";
 import { SprintSelect, sprintDraftValue } from "./SprintSelect";
 import { fmtDate, toast } from "./ui";
+
+export const kanoTagLabel = (r: Pick<KanoDto, "code" | "revisionRequest">) =>
+  `${r.code} — ${r.revisionRequest.length > 48 ? `${r.revisionRequest.slice(0, 48)}…` : r.revisionRequest}`;
 
 /** Editable spec row in the form. `id` is set for rows that already exist on the server. */
 export type KanoSpecDraft = {
@@ -157,9 +161,26 @@ export function completionLabel(
 }
 
 /** Card/table display: each spec with a checkbox and the derived completion state. */
-export function KanoSpecChecklist({ request, editable }: { request: KanoDto; editable: boolean }) {
+export function KanoSpecChecklist({
+  request,
+  editable,
+  allRequests,
+}: {
+  request: KanoDto;
+  editable: boolean;
+  /** Optional list of Kano requests in view; when provided, shows a lazy inline tag chip per spec. */
+  allRequests?: KanoDto[];
+}) {
   const toggle = useToggleKanoSpec();
+  const updateSpec = useUpdateKanoSpec();
   if (request.specs.length === 0) return null;
+  const hasTagChoices = Boolean(
+    editable && allRequests && allRequests.some((r) => r.projectId === request.projectId),
+  );
+  const getTagOptions = () =>
+    (allRequests ?? [])
+      .filter((r) => r.projectId === request.projectId)
+      .map((r) => ({ value: r.id, label: kanoTagLabel(r) }));
   return (
     <div onClick={(e) => e.stopPropagation()}>
       <Text size="xs" mt={2} c={request.isComplete ? "teal" : "dimmed"}>
@@ -167,37 +188,134 @@ export function KanoSpecChecklist({ request, editable }: { request: KanoDto; edi
       </Text>
       <Stack gap="xs" mt="xs">
         {request.specs.map((s) => (
-          <Checkbox
-            key={s.id}
-            size="xs"
-            checked={s.isCompleted}
-            disabled={!editable || toggle.isPending || approvalGateProps(s.pmApproval).disabled}
-            aria-disabled={approvalGateProps(s.pmApproval)["aria-disabled"]}
-            title={approvalGateProps(s.pmApproval).title}
-            label={
-              <>
-                {s.label}
-                {s.targetDate ? (
-                  <Text span size="xs" c="dimmed" ml="xs">
-                    {s.sprintLabel ?? fmtDate(s.targetDate)}
-                  </Text>
-                ) : null}
-                {s.responsibleName ? (
-                  <Text span size="xs" c="dimmed" ml="xs">
-                    {s.responsibleName}
-                  </Text>
-                ) : null}
-              </>
-            }
-            onChange={(e) =>
-              toggle.mutate(
-                { requestId: request.id, specId: s.id, isCompleted: e.currentTarget.checked },
-                { onError: (err) => toast.error(err.message) },
-              )
-            }
-          />
+          <Group key={s.id} gap="xs" wrap="wrap" align="center" justify="space-between">
+            <Checkbox
+              size="xs"
+              style={{ flex: 1, minWidth: 160 }}
+              checked={s.isCompleted}
+              disabled={!editable || toggle.isPending || approvalGateProps(s.pmApproval).disabled}
+              aria-disabled={approvalGateProps(s.pmApproval)["aria-disabled"]}
+              title={approvalGateProps(s.pmApproval).title}
+              label={
+                <>
+                  {s.label}
+                  {s.targetDate ? (
+                    <Text span size="xs" c="dimmed" ml="xs">
+                      {s.sprintLabel ?? fmtDate(s.targetDate)}
+                    </Text>
+                  ) : null}
+                  {s.responsibleName ? (
+                    <Text span size="xs" c="dimmed" ml="xs">
+                      {s.responsibleName}
+                    </Text>
+                  ) : null}
+                </>
+              }
+              onChange={(e) =>
+                toggle.mutate(
+                  { requestId: request.id, specId: s.id, isCompleted: e.currentTarget.checked },
+                  { onError: (err) => toast.error(err.message) },
+                )
+              }
+            />
+            {hasTagChoices ? (
+              <InlineTagPicker
+                value={request.id}
+                displayLabel={request.code}
+                placeholder="Tag request"
+                ariaLabel={`Tag request for ${s.label}`}
+                width={185}
+                disabled={updateSpec.isPending}
+                getOptions={getTagOptions}
+                onChange={(nextId) =>
+                  updateSpec.mutate(
+                    { specId: s.id, patch: { kanoRequestId: nextId } },
+                    { onError: (err) => toast.error(err.message) },
+                  )
+                }
+              />
+            ) : null}
+          </Group>
         ))}
       </Stack>
     </div>
+  );
+}
+
+/** Standalone revision specs (kanoRequestId === null) with inline checkbox and lazy category tagger. */
+export function UntaggedKanoSpecList({
+  specs,
+  requests,
+  editable,
+}: {
+  specs: KanoSpecDto[];
+  requests: KanoDto[];
+  editable: boolean;
+}) {
+  const updateSpec = useUpdateKanoSpec();
+  if (specs.length === 0) return null;
+  return (
+    <Stack gap="xs">
+      {specs.map((s) => {
+        const hasProjectRequests = requests.some((r) => r.projectId === s.projectId);
+        return (
+          <Group key={s.id} gap="xs" wrap="wrap" align="center" justify="space-between">
+            <Checkbox
+              size="xs"
+              style={{ flex: 1, minWidth: 200 }}
+              checked={s.isCompleted}
+              disabled={
+                !editable || updateSpec.isPending || approvalGateProps(s.pmApproval).disabled
+              }
+              aria-disabled={approvalGateProps(s.pmApproval)["aria-disabled"]}
+              title={approvalGateProps(s.pmApproval).title}
+              label={
+                <>
+                  {s.label}
+                  {s.targetDate ? (
+                    <Text span size="xs" c="dimmed" ml="xs">
+                      {s.sprintLabel ?? fmtDate(s.targetDate)}
+                    </Text>
+                  ) : null}
+                  {s.responsibleName ? (
+                    <Text span size="xs" c="dimmed" ml="xs">
+                      {s.responsibleName}
+                    </Text>
+                  ) : null}
+                </>
+              }
+              onChange={(e) =>
+                updateSpec.mutate(
+                  { specId: s.id, patch: { isCompleted: e.currentTarget.checked } },
+                  { onError: (err) => toast.error(err.message) },
+                )
+              }
+            />
+            {editable ? (
+              <InlineTagPicker
+                value={null}
+                displayLabel={null}
+                placeholder="Tag request"
+                ariaLabel={`Tag request for ${s.label}`}
+                width={220}
+                disabled={updateSpec.isPending || !hasProjectRequests}
+                getOptions={() =>
+                  requests
+                    .filter((r) => r.projectId === s.projectId)
+                    .map((r) => ({ value: r.id, label: kanoTagLabel(r) }))
+                }
+                onChange={(nextId) =>
+                  nextId &&
+                  updateSpec.mutate(
+                    { specId: s.id, patch: { kanoRequestId: nextId } },
+                    { onError: (err) => toast.error(err.message) },
+                  )
+                }
+              />
+            ) : null}
+          </Group>
+        );
+      })}
+    </Stack>
   );
 }

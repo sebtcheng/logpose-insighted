@@ -275,4 +275,55 @@ describe("OST API", () => {
     const map = json<StoryMapDto>(await pm.get(`/api/story-map?projectId=${f.project.id}`));
     expect(map.stories.find((s) => s.id === storyId)?.projectId).toBe(f.project.id);
   });
+
+  it("supports standalone solutions, tagging/untagging, cross-project rejection, and ON DELETE SET NULL", async () => {
+    // Standalone solution in a project with NO outcomes still appears in GET /projects/:id/ost.
+    const otherSolRes = await pm
+      .post(`/api/projects/${f.otherProject.id}/ost/solutions`)
+      .send({ title: "Standalone in empty OST" });
+    expect(otherSolRes.status).toBe(201);
+    const otherSol = json<{ id: string; code: string; opportunityId: string | null }>(otherSolRes);
+    expect(otherSol.code).toMatch(/^OST-\d{2,}$/);
+    expect(otherSol.opportunityId).toBeNull();
+    const otherTree = json<OstTreeDto>(await pm.get(`/api/projects/${f.otherProject.id}/ost`));
+    expect(otherTree.outcomes).toHaveLength(0);
+    expect(otherTree.solutions.some((s) => s.id === otherSol.id && s.opportunityId === null)).toBe(
+      true,
+    );
+
+    // Cross-project opportunityId rejected on create and patch.
+    expect(
+      (
+        await pm
+          .post(`/api/projects/${f.otherProject.id}/ost/solutions`)
+          .send({ title: "Cross", opportunityId: oppId })
+      ).status,
+    ).toBe(422);
+    expect(
+      (await pm.patch(`/api/ost/solutions/${otherSol.id}`).send({ opportunityId: oppId })).status,
+    ).toBe(422);
+
+    // Create standalone in f.project, tag to a temporary opportunity, delete opportunity -> ON DELETE SET NULL.
+    const standalone = json<{ id: string; opportunityId: string | null }>(
+      await member
+        .post(`/api/projects/${f.project.id}/ost/solutions`)
+        .send({ title: "Quick OST idea" }),
+    );
+    expect(standalone.opportunityId).toBeNull();
+    const tempOpp = json<Id>(
+      await pm
+        .post(`/api/ost/outcomes/${outcomeId}/opportunities`)
+        .send({ title: "Temporary req" }),
+    );
+    const tagged = await member
+      .patch(`/api/ost/solutions/${standalone.id}`)
+      .send({ opportunityId: tempOpp.id });
+    expect(tagged.status).toBe(200);
+    expect(json<{ opportunityId: string | null }>(tagged).opportunityId).toBe(tempOpp.id);
+
+    expect((await pm.delete(`/api/ost/opportunities/${tempOpp.id}`)).status).toBe(204);
+    const afterDelete = (await tree()).solutions.find((s) => s.id === standalone.id);
+    expect(afterDelete).toBeDefined();
+    expect(afterDelete?.opportunityId).toBeNull();
+  });
 });

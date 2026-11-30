@@ -8,9 +8,10 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  TextInput,
   UnstyledButton,
 } from "@mantine/core";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   MIN_SOLUTIONS_PER_TARGET,
@@ -21,6 +22,7 @@ import {
 import {
   useCreateOpportunity,
   useCreateOutcome,
+  useCreateProjectSolution,
   useCreateSolution,
   useCurrentProject,
   useDeleteOpportunity,
@@ -38,7 +40,7 @@ import { QuickModal, type QuickField } from "../components/QuickModal";
 import { SolutionModal } from "../components/SolutionModal";
 import { SolutionCheck } from "../components/SolutionCheck";
 import { OstActionBar } from "../components/OstActionBar";
-import { OstTable } from "../components/OstTable";
+import { OstTable, ostOpportunityTagGroups } from "../components/OstTable";
 import type { OstCtx, OstDialog } from "../components/ostTypes";
 import { PageHeader, QueryState, fmtDate, toast } from "../components/ui";
 import { RequirementModal, stepsToDrafts } from "../components/RequirementModal";
@@ -48,21 +50,43 @@ import { outcomeSolutions, solutionProgress } from "../lib/ostOptimistic";
 import { formToSolutionInput, solutionToForm } from "../lib/ostSolutionForm";
 import { CompletionMeter } from "../components/CompletionMeter";
 import { SideModal } from "../components/SideModal";
+import { SprintSelect } from "../components/SprintSelect";
+import { InlineTagPicker } from "../components/InlineTagPicker";
+import { UNTAGGED_FILTER } from "../lib/flatModuleTables";
 
 type Dialog = OstDialog;
 
 export type { OstCtx };
 
-/** A solution is the action under a requirement: tick it when done. */
+/** A solution is the action under a requirement (or standalone/untagged): tick it when done. */
 function SolutionRow({ s, ctx }: { s: SolutionDto; ctx: OstCtx }) {
   const remove = useDeleteSolution();
+  const update = useUpdateSolution();
   // Add and edit are open to team members (the server scopes them to their projects); deleting, ticking
   // (validating) and converting stay with the PM.
   const canEdit = !ctx.readOnly;
   const pmOnly = ctx.isPm && !ctx.readOnly;
+  const hasOppChoices =
+    canEdit &&
+    ctx.tree.outcomes.some(
+      (out) =>
+        out.projectId === s.projectId &&
+        ctx.tree.opportunities.some((opp) => opp.outcomeId === out.id),
+    );
+  const currentOppTitle = s.opportunityId
+    ? (ctx.tree.opportunities.find((o) => o.id === s.opportunityId)?.title ?? null)
+    : null;
+  const chipLabel = currentOppTitle
+    ? currentOppTitle.length > 22
+      ? `${currentOppTitle.slice(0, 22)}…`
+      : currentOppTitle
+    : null;
   return (
-    <div className="ost-solution" style={{ paddingLeft: "var(--mantine-spacing-md)" }}>
-      <Group justify="space-between" wrap="wrap" py={4} align="flex-start">
+    <div
+      className="ost-solution"
+      style={{ paddingLeft: s.opportunityId ? "var(--mantine-spacing-md)" : undefined }}
+    >
+      <Group justify="space-between" wrap="wrap" py={4} align="flex-start" gap="xs">
         <div style={{ minWidth: 0, flex: 1 }}>
           <SolutionCheck solution={s} editable={canEdit} />
           {s.ownerName || s.targetDate ? (
@@ -76,6 +100,23 @@ function SolutionRow({ s, ctx }: { s: SolutionDto; ctx: OstCtx }) {
             </Text>
           ) : null}
         </div>
+        {hasOppChoices ? (
+          <InlineTagPicker
+            value={s.opportunityId}
+            displayLabel={chipLabel}
+            placeholder="Tag requirement"
+            ariaLabel={`Tag requirement for ${s.title}`}
+            width={200}
+            disabled={update.isPending}
+            getOptions={() => ostOpportunityTagGroups(ctx.tree, s.projectId)}
+            onChange={(nextOpp) =>
+              update.mutate(
+                { id: s.id, patch: { opportunityId: nextOpp } },
+                { onError: (e) => toast.error(e.message) },
+              )
+            }
+          />
+        ) : null}
         {canEdit ? (
           <OstActionBar
             scope={s.code}
@@ -303,9 +344,140 @@ export function OutcomeCard({ outcome, ctx }: { outcome: OutcomeDto; ctx: OstCtx
   );
 }
 
+function QuickOstSolutionBar({
+  projectId,
+  tree,
+  disabled,
+}: {
+  projectId: string | undefined;
+  tree: OstCtx["tree"] | undefined;
+  disabled: boolean;
+}) {
+  const projects = useProjects();
+  const users = useUsers();
+  const createProjectSol = useCreateProjectSolution();
+  const [title, setTitle] = useState("");
+  const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
+  const [opportunityId, setOpportunityId] = useState<string | null>(null);
+  const [ownerId, setOwnerId] = useState<string | null>(null);
+  const [sprintKey, setSprintKey] = useState("");
+
+  const projectOptions = useMemo(
+    () =>
+      (projects.data ?? [])
+        .filter((p) => !p.archivedAt)
+        .map((p) => ({ value: p.id, label: p.name })),
+    [projects.data],
+  );
+  const activeProjectId =
+    (pickedProjectId && projectOptions.some((p) => p.value === pickedProjectId)
+      ? pickedProjectId
+      : null) ??
+    projectId ??
+    projectOptions[0]?.value ??
+    null;
+
+  const tagGroups = useMemo(
+    () => (tree && activeProjectId ? ostOpportunityTagGroups(tree, activeProjectId) : []),
+    [tree, activeProjectId],
+  );
+  const staffOptions = useMemo(
+    () =>
+      (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
+    [users.data],
+  );
+
+  if (disabled || !activeProjectId) return null;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    createProjectSol.mutate(
+      {
+        projectId: activeProjectId,
+        input: {
+          title: trimmed,
+          opportunityId: opportunityId || null,
+          ownerId: ownerId || null,
+          sprintKey: sprintKey || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          setTitle("");
+          setOpportunityId(null);
+          setOwnerId(null);
+          setSprintKey("");
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  };
+
+  return (
+    <Card withBorder p="sm" mb="md">
+      <form onSubmit={submit}>
+        <Group gap="xs" align="flex-end" wrap="wrap">
+          <TextInput
+            aria-label="Quick-add solution"
+            placeholder="Quick-add a solution..."
+            style={{ flex: 1, minWidth: 220 }}
+            maxLength={300}
+            value={title}
+            onChange={(e) => setTitle(e.currentTarget.value)}
+          />
+          <Select
+            aria-label="Quick-add project"
+            placeholder="Project"
+            allowDeselect={false}
+            searchable
+            w={180}
+            data={projectOptions}
+            value={activeProjectId}
+            onChange={(nextPid) => {
+              setPickedProjectId(nextPid);
+              setOpportunityId(null);
+            }}
+          />
+          <Select
+            aria-label="Tag requirement (optional)"
+            placeholder="Tag requirement (optional)"
+            clearable
+            searchable
+            w={210}
+            data={tagGroups}
+            value={opportunityId}
+            onChange={setOpportunityId}
+          />
+          <Select
+            aria-label="Owner (optional)"
+            placeholder="Owner"
+            clearable
+            searchable
+            w={165}
+            data={staffOptions}
+            value={ownerId}
+            onChange={setOwnerId}
+          />
+          <SprintSelect
+            aria-label="Sprint (optional)"
+            width={220}
+            value={sprintKey}
+            onChange={setSprintKey}
+          />
+          <Button type="submit" loading={createProjectSol.isPending} disabled={!title.trim()}>
+            Add solution
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
+
 export function OstPage() {
   const isPm = useIsPm();
-  const [viewMode, setViewMode] = useViewMode("card");
+  const [viewMode, setViewMode] = useViewMode("table");
   const [params, setParams] = useSearchParams();
   // PMs see every project's outcomes by default; others see one project at a time.
   const scope = params.get("project") ?? (isPm ? "all" : null);
@@ -322,13 +494,40 @@ export function OstPage() {
   const query = useOstTree(isAll ? "all" : project?.id);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [outcomeFilter, setOutcomeFilter] = useState<string | null>(null);
+  const [opportunityFilter, setOpportunityFilter] = useState<string | null>(null);
   const readOnly = !project || !!project.archivedAt;
+
+  const projectsById = useMemo(
+    () => new Map((projects.data ?? []).map((p) => [p.id, { name: p.name, code: p.code }])),
+    [projects.data],
+  );
+  const outcomeFilterOptions = useMemo(
+    () => (query.data?.outcomes ?? []).map((o) => ({ value: o.id, label: o.title })),
+    [query.data?.outcomes],
+  );
+  const opportunityFilterOptions = useMemo(() => {
+    const groups = query.data ? ostOpportunityTagGroups(query.data, undefined) : [];
+    const filteredGroups = outcomeFilter
+      ? groups.filter((g) => {
+          const out = query.data?.outcomes.find((o) => o.id === outcomeFilter);
+          return out ? g.group === out.title : false;
+        })
+      : groups;
+    return [
+      { value: UNTAGGED_FILTER, label: "Untagged" },
+      ...filteredGroups.flatMap((g) =>
+        g.items.map((item) => ({ value: item.value, label: `${item.label} (${g.group})` })),
+      ),
+    ];
+  }, [query.data, outcomeFilter]);
 
   const createOutcome = useCreateOutcome(project?.id ?? "");
   const updateOutcome = useUpdateOutcome();
   const createOpp = useCreateOpportunity();
   const updateOpp = useUpdateOpportunity();
   const createSol = useCreateSolution();
+  const createProjectSol = useCreateProjectSolution();
   const updateSol = useUpdateSolution();
   const close = () => setDialog(null);
   const done = { onSuccess: close, onError: (e: Error) => toast.error(e.message) };
@@ -376,30 +575,96 @@ export function OstPage() {
           w={200}
           data={[...(isPm ? [{ value: "all", label: "All projects" }] : []), ...projectOptions]}
           value={isAll ? "all" : (project?.id ?? null)}
-          onChange={setScope}
+          onChange={(v) => {
+            setScope(v);
+            setOutcomeFilter(null);
+            setOpportunityFilter(null);
+          }}
         />
+        {viewMode === "table" ? (
+          <>
+            <Select
+              label="Outcome"
+              aria-label="Filter by outcome"
+              clearable
+              searchable
+              placeholder="All outcomes"
+              w={220}
+              data={outcomeFilterOptions}
+              value={outcomeFilter}
+              onChange={(v) => {
+                setOutcomeFilter(v);
+                setOpportunityFilter(null);
+              }}
+            />
+            <Select
+              label="Requirement"
+              aria-label="Filter by requirement"
+              clearable
+              searchable
+              placeholder="All requirements"
+              w={240}
+              data={opportunityFilterOptions}
+              value={opportunityFilter}
+              onChange={setOpportunityFilter}
+            />
+          </>
+        ) : null}
         <div style={{ marginInlineStart: "auto" }}>
           <ViewModeToggle value={viewMode} onChange={setViewMode} />
         </div>
       </Group>
+      <QuickOstSolutionBar
+        key={isAll ? "all" : (project?.id ?? "none")}
+        projectId={project?.id}
+        tree={query.data}
+        disabled={readOnly}
+      />
       <QueryState
         query={query}
-        isEmpty={(d) => d.outcomes.length === 0}
+        isEmpty={(d) => d.outcomes.length === 0 && d.solutions.length === 0}
         empty={"No outcomes yet. Add the business outcome you want to move."}
       >
         {(tree) => {
           const ctx: OstCtx = { tree, isPm, readOnly, setDialog, openSolution: setOpenId };
           const open = tree.solutions.find((s) => s.id === openId);
+          const untaggedSolutions = tree.solutions.filter((s) => s.opportunityId === null);
           return (
             <Stack>
               {viewMode === "table" ? (
-                <OstTable ctx={ctx} />
+                <OstTable
+                  ctx={ctx}
+                  opportunityFilter={opportunityFilter}
+                  outcomeFilter={outcomeFilter}
+                  projectsById={projectsById}
+                />
               ) : (
-                <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
-                  {tree.outcomes.map((o) => (
-                    <OutcomeCard key={o.id} outcome={o} ctx={ctx} />
-                  ))}
-                </SimpleGrid>
+                <>
+                  {untaggedSolutions.length > 0 ? (
+                    <Card withBorder p="md">
+                      <Group justify="space-between" mb="xs">
+                        <Text size="sm" fw={600}>
+                          Untagged solutions
+                        </Text>
+                        <Badge size="xs" variant="light">
+                          {untaggedSolutions.length}
+                        </Badge>
+                      </Group>
+                      <Stack gap="xs">
+                        {untaggedSolutions.map((s) => (
+                          <SolutionRow key={s.id} s={s} ctx={ctx} />
+                        ))}
+                      </Stack>
+                    </Card>
+                  ) : null}
+                  {tree.outcomes.length > 0 ? (
+                    <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }}>
+                      {tree.outcomes.map((o) => (
+                        <OutcomeCard key={o.id} outcome={o} ctx={ctx} />
+                      ))}
+                    </SimpleGrid>
+                  ) : null}
+                </>
               )}
               {open ? (
                 <SolutionModal
@@ -479,14 +744,16 @@ export function OstPage() {
           opened
           title={dialog.existing ? "Edit solution" : "Add solution"}
           fields={solFields}
-          pending={createSol.isPending || updateSol.isPending}
+          pending={createSol.isPending || createProjectSol.isPending || updateSol.isPending}
           initial={dialog.existing ? solutionToForm(dialog.existing) : undefined}
           onClose={close}
           onSubmit={(v) => {
             // The form shows a Sprint field, so the body must carry it (it was silently dropped before).
             const input = formToSolutionInput(v);
             if (dialog.existing) updateSol.mutate({ id: dialog.existing.id, patch: input }, done);
-            else createSol.mutate({ opportunityId: dialog.opportunityId, input }, done);
+            else if (dialog.opportunityId)
+              createSol.mutate({ opportunityId: dialog.opportunityId, input }, done);
+            else if (project) createProjectSol.mutate({ projectId: project.id, input }, done);
           }}
         />
       ) : null}

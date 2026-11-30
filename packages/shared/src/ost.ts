@@ -61,6 +61,7 @@ export const updateOpportunitySchema = z
   .partial();
 
 export const createSolutionSchema = z.object({
+  opportunityId: id.nullish(),
   title: text(300),
   ownerId: id.nullable().optional(),
   targetDate: isoDate.nullable().optional(),
@@ -68,6 +69,7 @@ export const createSolutionSchema = z.object({
 });
 export const updateSolutionSchema = z
   .object({
+    opportunityId: id.nullable(),
     title: text(300),
     ownerId: id.nullable(),
     targetDate: isoDate.nullable(),
@@ -108,7 +110,8 @@ export type OpportunityDto = {
 };
 export type SolutionDto = {
   id: string;
-  opportunityId: string;
+  projectId: string;
+  opportunityId: string | null;
   code: string;
   title: string;
   validationStatus: ValidationStatusValue;

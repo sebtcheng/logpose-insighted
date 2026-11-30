@@ -7,12 +7,14 @@ import {
   activities,
   checklistTemplates,
   journeySteps,
+  kanoRequestSpecs,
   kanoRequests,
   ostOpportunities,
   ostOutcomes,
   ostSolutions,
   personas,
   raidItems,
+  raidMitigatingActions,
   releases,
   sprints,
   subprojects,
@@ -59,14 +61,13 @@ const viaOpportunity: Resolver = async (id) => {
   return row ? viaOutcome(row.outcomeId) : null;
 };
 
-const viaSolution: Resolver = async (id) => {
-  const [row] = await db
-    .select({ opportunityId: ostSolutions.opportunityId })
-    .from(ostSolutions)
-    .where(eq(ostSolutions.id, id))
-    .limit(1);
-  return row ? viaOpportunity(row.opportunityId) : null;
-};
+const viaSolution: Resolver = owning(ostSolutions, ostSolutions.id, ostSolutions.projectId);
+const byRaidAction = owning(
+  raidMitigatingActions,
+  raidMitigatingActions.id,
+  raidMitigatingActions.projectId,
+);
+const byKanoSpec = owning(kanoRequestSpecs, kanoRequestSpecs.id, kanoRequestSpecs.projectId);
 
 const bySubproject = owning(subprojects, subprojects.id, subprojects.projectId);
 const bySprint = owning(sprints, sprints.id, sprints.projectId);
@@ -121,7 +122,7 @@ export const scopeGuard: RequestHandler = (req, res, next) => {
     const actor = actorOf(res);
     if (actor.role === "pm") return;
     const [seg1, seg2, seg3] = req.path.split("/").filter(Boolean);
-    // seg3 is the record id for /ost/<kind>/:id; for everything else the id is seg2.
+    // seg3 is the record id for /ost/<kind>/:id, /raid/mitigating-actions/:id, /kano/specs/:id; for everything else the id is seg2.
     const checks: Array<Promise<string | null>> = [];
     if (seg1 === "story-map") {
       // /story-map/<personas|steps|features>/:id
@@ -130,6 +131,10 @@ export const scopeGuard: RequestHandler = (req, res, next) => {
     } else if (seg1 === "ost") {
       const resolver = seg2 ? BY_OST_KIND[seg2] : undefined;
       if (resolver && isUuid(seg3)) checks.push(resolver(seg3));
+    } else if (seg1 === "raid" && seg2 === "mitigating-actions" && isUuid(seg3)) {
+      checks.push(byRaidAction(seg3));
+    } else if (seg1 === "kano" && seg2 === "specs" && isUuid(seg3)) {
+      checks.push(byKanoSpec(seg3));
     } else {
       const resolver = seg1 ? BY_PREFIX[seg1] : undefined;
       if (resolver && isUuid(seg2)) checks.push(resolver(seg2));

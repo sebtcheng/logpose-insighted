@@ -7,14 +7,14 @@ import {
   Select,
   SimpleGrid,
   Stack,
-  Table,
   Text,
   Textarea,
+  TextInput,
   UnstyledButton,
 } from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { useDisclosure } from "@mantine/hooks";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   ENUM_LABELS,
@@ -25,6 +25,7 @@ import {
   type RaidType,
 } from "@myapp/shared";
 import {
+  useCreateMitigatingAction,
   useCreateRaid,
   useCurrentProject,
   useDeleteRaid,
@@ -38,11 +39,15 @@ import { PageHeader, QueryState, toast } from "../components/ui";
 import {
   MitigatingActionsField,
   MitigationChecklist,
+  raidTagLabel,
+  UntaggedMitigationList,
   type MitigatingActionDraft,
 } from "../components/MitigatingActions";
-import { sprintDraftValue } from "../components/SprintSelect";
+import { SprintSelect, sprintDraftValue } from "../components/SprintSelect";
 import { SideModal } from "../components/SideModal";
+import { RaidTable } from "../components/RaidTable";
 import { ViewModeToggle } from "../components/ViewModeToggle";
+import { UNTAGGED_FILTER } from "../lib/flatModuleTables";
 import { mitigationPercent } from "../lib/raidMitigation";
 import { useViewMode } from "../lib/viewMode";
 
@@ -60,7 +65,6 @@ const STATUS_COLOR: Record<RaidStatus, string> = {
   mitigated: "teal",
   closed: "gray",
 };
-const level = (n: number | null) => (n ? ENUM_LABELS.level[n as 1 | 2 | 3] : "Not set");
 
 const SELECT_UI = {
   classNames: { input: "raid-input", option: "raid-option" },
@@ -339,17 +343,159 @@ export function MitigationSummary({
   );
 }
 
+function QuickRaidActionBar({
+  projectId,
+  raidItems,
+  disabled,
+}: {
+  projectId: string | undefined;
+  raidItems: RaidItemDto[];
+  disabled: boolean;
+}) {
+  const projects = useProjects();
+  const users = useUsers();
+  const createAction = useCreateMitigatingAction();
+  const [description, setDescription] = useState("");
+  const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
+  const [raidItemId, setRaidItemId] = useState<string | null>(null);
+  const [responsibleId, setResponsibleId] = useState<string | null>(null);
+  const [sprintKey, setSprintKey] = useState("");
+
+  const projectOptions = useMemo(
+    () =>
+      (projects.data ?? [])
+        .filter((p) => !p.archivedAt)
+        .map((p) => ({ value: p.id, label: p.name })),
+    [projects.data],
+  );
+  const activeProjectId =
+    (pickedProjectId && projectOptions.some((p) => p.value === pickedProjectId)
+      ? pickedProjectId
+      : null) ??
+    projectId ??
+    projectOptions[0]?.value ??
+    null;
+
+  const tagOptions = useMemo(
+    () =>
+      activeProjectId
+        ? raidItems
+            .filter((r) => r.projectId === activeProjectId)
+            .map((r) => ({ value: r.id, label: raidTagLabel(r) }))
+        : [],
+    [raidItems, activeProjectId],
+  );
+  const staffOptions = useMemo(
+    () =>
+      (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
+    [users.data],
+  );
+
+  if (disabled || !activeProjectId) return null;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = description.trim();
+    if (!trimmed) return;
+    createAction.mutate(
+      {
+        projectId: activeProjectId,
+        input: {
+          description: trimmed,
+          raidItemId: raidItemId || null,
+          responsibleId: responsibleId || null,
+          sprintKey: sprintKey || null,
+        },
+      },
+      {
+        onSuccess: () => {
+          setDescription("");
+          setRaidItemId(null);
+          setResponsibleId(null);
+          setSprintKey("");
+        },
+        onError: (err) => toast.error(err.message),
+      },
+    );
+  };
+
+  return (
+    <Card withBorder p="sm" mb="md">
+      <form onSubmit={submit}>
+        <Group gap="xs" align="flex-end" wrap="wrap">
+          <TextInput
+            aria-label="Quick-add mitigating action"
+            placeholder="Quick-add a mitigating action..."
+            style={{ flex: 1, minWidth: 220 }}
+            maxLength={500}
+            value={description}
+            onChange={(e) => setDescription(e.currentTarget.value)}
+          />
+          <Select
+            {...SELECT_UI}
+            aria-label="Quick-add project"
+            placeholder="Project"
+            allowDeselect={false}
+            searchable
+            w={180}
+            data={projectOptions}
+            value={activeProjectId}
+            onChange={(nextPid) => {
+              setPickedProjectId(nextPid);
+              setRaidItemId(null);
+            }}
+          />
+          <Select
+            {...SELECT_UI}
+            aria-label="Tag RAID item (optional)"
+            placeholder="Tag RAID item (optional)"
+            clearable
+            searchable
+            w={210}
+            data={tagOptions}
+            value={raidItemId}
+            onChange={setRaidItemId}
+          />
+          <Select
+            {...SELECT_UI}
+            aria-label="Responsible (optional)"
+            placeholder="Responsible"
+            clearable
+            searchable
+            w={165}
+            data={staffOptions}
+            value={responsibleId}
+            onChange={setResponsibleId}
+          />
+          <SprintSelect
+            aria-label="Sprint (optional)"
+            width={220}
+            value={sprintKey}
+            onChange={setSprintKey}
+          />
+          <Button type="submit" loading={createAction.isPending} disabled={!description.trim()}>
+            Add task
+          </Button>
+        </Group>
+      </form>
+    </Card>
+  );
+}
+
 export function RaidCards({
   items,
   canEdit,
   canDelete = canEdit,
   onEdit,
+  allItems,
 }: {
   items: RaidItemDto[];
   canEdit: boolean;
   /** Deleting is the PM's. */
   canDelete?: boolean;
   onEdit: (i: RaidItemDto) => void;
+  /** When provided, enables inline category tagging on each mitigating action row. */
+  allItems?: RaidItemDto[];
 }) {
   return (
     <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
@@ -381,7 +527,7 @@ export function RaidCards({
                 No mitigating actions
               </Text>
             ) : (
-              <MitigationChecklist item={i} editable={canEdit} hideCount />
+              <MitigationChecklist item={i} editable={canEdit} hideCount raidItems={allItems} />
             )}
           </div>
           <div className="raid-card-foot">
@@ -434,10 +580,23 @@ export function RaidPage() {
     openOnly: params.get("all") !== "true",
   };
   const query = useRaid(isAll ? "all" : project?.id, filters);
-  const [viewMode, setViewMode] = useViewMode("card");
+  const [viewMode, setViewMode] = useViewMode("table");
+  const [parentFilter, setParentFilter] = useState<string | null>(null);
   const [opened, { open, close }] = useDisclosure(false);
   const [editing, setEditing] = useState<RaidItemDto | undefined>();
   const readOnly = !project || !!project.archivedAt;
+
+  const projectsById = useMemo(
+    () => new Map((allProjects.data ?? []).map((p) => [p.id, { name: p.name, code: p.code }])),
+    [allProjects.data],
+  );
+  const parentFilterOptions = useMemo(
+    () => [
+      { value: UNTAGGED_FILTER, label: "Untagged" },
+      ...(query.data?.items ?? []).map((r) => ({ value: r.id, label: raidTagLabel(r) })),
+    ],
+    [query.data?.items],
+  );
 
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
@@ -478,7 +637,10 @@ export function RaidPage() {
               .map((p) => ({ value: p.id, label: p.name })),
           ]}
           value={isAll ? "all" : (project?.id ?? null)}
-          onChange={(v) => setParam("project", v)}
+          onChange={(v) => {
+            setParam("project", v);
+            setParentFilter(null);
+          }}
           w={200}
         />
         <Select
@@ -501,6 +663,20 @@ export function RaidPage() {
           onChange={(v) => setParam("status", v)}
           w={160}
         />
+        {viewMode === "table" ? (
+          <Select
+            {...SELECT_UI}
+            label="RAID item"
+            aria-label="Filter by parent RAID item"
+            clearable
+            searchable
+            placeholder="All RAID items"
+            data={parentFilterOptions}
+            value={parentFilter}
+            onChange={setParentFilter}
+            w={240}
+          />
+        ) : null}
         <Checkbox
           label="Include closed"
           className="raid-closed"
@@ -511,78 +687,60 @@ export function RaidPage() {
           <ViewModeToggle value={viewMode} onChange={setViewMode} />
         </div>
       </Group>
+      <QuickRaidActionBar
+        key={isAll ? "all" : (project?.id ?? "none")}
+        projectId={project?.id}
+        raidItems={query.data?.items ?? []}
+        disabled={readOnly}
+      />
       <QueryState
         query={query}
-        isEmpty={(d) => d.length === 0}
+        isEmpty={(d) => d.items.length === 0 && d.untaggedActions.length === 0}
         empty="No RAID items match these filters."
       >
-        {(items) =>
-          viewMode === "card" ? (
-            <RaidCards items={items} canEdit={!readOnly} canDelete={!readOnly} onEdit={openEdit} />
+        {({ items, untaggedActions }) =>
+          viewMode === "table" ? (
+            <RaidTable
+              items={items}
+              untaggedActions={untaggedActions}
+              editable={!readOnly}
+              canDelete={isPm && !readOnly}
+              parentFilter={parentFilter}
+              projectsById={projectsById}
+              renderStatus={(item) => <RaidStatusControl item={item} editable={!readOnly} />}
+              renderParentActions={(item) => (
+                <RaidActions item={item} onEdit={openEdit} canDelete={!readOnly} />
+              )}
+            />
           ) : (
-            <div className="raid-card">
-              <div style={{ maxHeight: 520, overflowY: "auto" }}>
-                <Table.ScrollContainer minWidth={960}>
-                <Table verticalSpacing="xs" highlightOnHover className="raid-table">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>ID</Table.Th>
-                      <Table.Th>Type</Table.Th>
-                      <Table.Th>Description</Table.Th>
-                      <Table.Th>Impact</Table.Th>
-                      <Table.Th>Likelihood</Table.Th>
-                      <Table.Th>Owner</Table.Th>
-                      <Table.Th>Status</Table.Th>
-                      <Table.Th />
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {items.map((i) => (
-                      <Table.Tr
-                        key={i.id}
-                        style={!readOnly ? { cursor: "pointer" } : undefined}
-                        onClick={!readOnly ? () => openEdit(i) : undefined}
-                      >
-                        <Table.Td>
-                          <Text size="sm" fw={600} className="raid-mono">
-                            {i.code}
-                          </Text>
-                          <Text size="xs" mt={2} className="raid-mono raid-sub">
-                            {i.projectCode}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td>{ENUM_LABELS.raidType[i.itemType]}</Table.Td>
-                        <Table.Td maw={360}>
-                          <Text size="sm">{i.description}</Text>
-                          <MitigationChecklist item={i} editable={!readOnly} />
-                        </Table.Td>
-                        <Table.Td>
-                          <Badge className="raid-badge" data-severity={i.impact} variant="light">
-                            {level(i.impact)}
-                          </Badge>
-                        </Table.Td>
-                        <Table.Td>{level(i.likelihood)}</Table.Td>
-                        <Table.Td>{i.ownerName ?? <Text c="dimmed">Unassigned</Text>}</Table.Td>
-                        <Table.Td>
-                          <RaidStatusControl item={i} editable={!readOnly} />
-                          {i.isOverdue ? (
-                            <Text size="xs" c="coral">
-                              Overdue
-                            </Text>
-                          ) : null}
-                        </Table.Td>
-                        <Table.Td>
-                          {!readOnly ? (
-                            <RaidActions item={i} onEdit={openEdit} canDelete={!readOnly} />
-                          ) : null}
-                        </Table.Td>
-                      </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
-              </div>
-            </div>
+            <Stack gap="md">
+              {untaggedActions.length > 0 ? (
+                <Card withBorder p="md" className="raid-table">
+                  <Group justify="space-between" mb="xs">
+                    <Text size="sm" fw={600}>
+                      Untagged mitigating actions
+                    </Text>
+                    <Badge size="xs" variant="light" className="raid-mono">
+                      {untaggedActions.length}
+                    </Badge>
+                  </Group>
+                  <UntaggedMitigationList
+                    actions={untaggedActions}
+                    raidItems={items}
+                    editable={!readOnly}
+                  />
+                </Card>
+              ) : null}
+              {items.length === 0 ? null : (
+                <RaidCards
+                  items={items}
+                  allItems={items}
+                  canEdit={!readOnly}
+                  canDelete={!readOnly}
+                  onEdit={openEdit}
+                />
+              )}
+            </Stack>
           )
         }
       </QueryState>

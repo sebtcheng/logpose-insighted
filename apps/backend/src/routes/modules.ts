@@ -9,18 +9,20 @@ import {
   updateOutcomeSchema,
   updateSolutionSchema,
   createKanoSchema,
+  createKanoSpecSchema,
   kanoListQuerySchema,
-  toggleKanoSpecSchema,
   updateKanoSchema,
+  updateKanoSpecSchema,
   createPersonaSchema,
+  createRaidMitigatingActionSchema,
   createRaidSchema,
   createStorySchema,
   raidListQuerySchema,
-  toggleMitigatingActionSchema,
   storyMapQuerySchema,
   toggleStoryActionStepSchema,
   updateJourneyStepSchema,
   updatePersonaSchema,
+  updateRaidMitigatingActionSchema,
   updateRaidSchema,
   updateStorySchema,
   createUsmFeatureSchema,
@@ -51,29 +53,41 @@ modules.get(
   "/raid",
   asyncHandler(async (req, res) => {
     const q = parse(raidListQuerySchema, req.query);
-    res.json({
-      items: await raid.listRaid(undefined, {
+    const scope = await getVisibleProjectIds(actorOf(res));
+    const [items, untaggedActions] = await Promise.all([
+      raid.listRaid(undefined, {
         itemType: q.itemType,
         status: q.status,
         ownerId: q.ownerId,
         openOnly: q.openOnly === "true",
-        scope: await getVisibleProjectIds(actorOf(res)),
+        scope,
       }),
-    });
+      raid.listMitigatingActions(undefined, { scope, untaggedOnly: true }),
+    ]);
+    res.json({ items, untaggedActions });
   }),
 );
 modules.get(
   "/projects/:id/raid",
   asyncHandler(async (req, res) => {
     const q = parse(raidListQuerySchema, req.query);
-    res.json({
-      items: await raid.listRaid(idParam(req), {
+    const projectId = idParam(req);
+    const [items, untaggedActions] = await Promise.all([
+      raid.listRaid(projectId, {
         itemType: q.itemType,
         status: q.status,
         ownerId: q.ownerId,
         openOnly: q.openOnly === "true",
       }),
-    });
+      raid.listMitigatingActions(projectId, { untaggedOnly: true }),
+    ]);
+    res.json({ items, untaggedActions });
+  }),
+);
+modules.get(
+  "/projects/:id/raid/mitigating-actions",
+  asyncHandler(async (req, res) => {
+    res.json({ items: await raid.listMitigatingActions(idParam(req)) });
   }),
 );
 modules.post(
@@ -85,21 +99,54 @@ modules.post(
       .json(await raid.createRaid(actorOf(res), idParam(req), parse(createRaidSchema, req.body)));
   }),
 );
+modules.post(
+  "/projects/:id/raid/mitigating-actions",
+  requireAction("raid.create"),
+  asyncHandler(async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await raid.createMitigatingAction(
+          actorOf(res),
+          idParam(req),
+          parse(createRaidMitigatingActionSchema, req.body),
+        ),
+      );
+  }),
+);
+modules.patch(
+  "/raid/mitigating-actions/:actionId",
+  requireAction("raid.edit"),
+  asyncHandler(async (req, res) => {
+    res.json(
+      await raid.updateMitigatingAction(
+        idParam(req, "actionId"),
+        parse(updateRaidMitigatingActionSchema, req.body),
+      ),
+    );
+  }),
+);
+modules.delete(
+  "/raid/mitigating-actions/:actionId",
+  requireAction("raid.manage"),
+  asyncHandler(async (req, res) => {
+    await raid.deleteMitigatingAction(idParam(req, "actionId"));
+    res.status(204).end();
+  }),
+);
 modules.patch(
   "/raid/:id",
   requireAction("raid.edit"),
   asyncHandler(async (req, res) => {
-    res.json(await raid.updateRaid(idParam(req), parse(updateRaidSchema, req.body)));
+    res.json(await raid.updateRaid(actorOf(res), idParam(req), parse(updateRaidSchema, req.body)));
   }),
 );
 modules.patch(
   "/raid/:id/mitigating-actions/:actionId",
   requireAction("raid.edit"),
   asyncHandler(async (req, res) => {
-    const { isCompleted } = parse(toggleMitigatingActionSchema, req.body);
-    res.json(
-      await raid.setMitigatingActionCompleted(idParam(req), idParam(req, "actionId"), isCompleted),
-    );
+    const patch = parse(updateRaidMitigatingActionSchema, req.body);
+    res.json(await raid.updateMitigatingAction(idParam(req, "actionId"), patch, idParam(req)));
   }),
 );
 modules.delete(
@@ -326,27 +373,39 @@ modules.get(
   "/kano",
   asyncHandler(async (req, res) => {
     const q = parse(kanoListQuerySchema, req.query);
-    res.json({
-      items: await kano.listKano(undefined, {
+    const scope = await getVisibleProjectIds(actorOf(res));
+    const [items, untaggedSpecs] = await Promise.all([
+      kano.listKano(undefined, {
         kanoCategory: q.kanoCategory,
         unevaluated: q.unevaluated === "true",
         sort: q.sort,
-        scope: await getVisibleProjectIds(actorOf(res)),
+        scope,
       }),
-    });
+      kano.listKanoSpecs(undefined, { scope, untaggedOnly: true }),
+    ]);
+    res.json({ items, untaggedSpecs });
   }),
 );
 modules.get(
   "/projects/:id/kano",
   asyncHandler(async (req, res) => {
     const q = parse(kanoListQuerySchema, req.query);
-    res.json({
-      items: await kano.listKano(idParam(req), {
+    const projectId = idParam(req);
+    const [items, untaggedSpecs] = await Promise.all([
+      kano.listKano(projectId, {
         kanoCategory: q.kanoCategory,
         unevaluated: q.unevaluated === "true",
         sort: q.sort,
       }),
-    });
+      kano.listKanoSpecs(projectId, { untaggedOnly: true }),
+    ]);
+    res.json({ items, untaggedSpecs });
+  }),
+);
+modules.get(
+  "/projects/:id/kano/specs",
+  asyncHandler(async (req, res) => {
+    res.json({ items: await kano.listKanoSpecs(idParam(req)) });
   }),
 );
 modules.post(
@@ -358,6 +417,38 @@ modules.post(
       .json(await kano.createKano(actorOf(res), idParam(req), parse(createKanoSchema, req.body)));
   }),
 );
+modules.post(
+  "/projects/:id/kano/specs",
+  requireAction("kano.create"),
+  asyncHandler(async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await kano.createKanoSpec(
+          actorOf(res),
+          idParam(req),
+          parse(createKanoSpecSchema, req.body),
+        ),
+      );
+  }),
+);
+modules.patch(
+  "/kano/specs/:specId",
+  requireAction("kano.edit"),
+  asyncHandler(async (req, res) => {
+    res.json(
+      await kano.updateKanoSpec(idParam(req, "specId"), parse(updateKanoSpecSchema, req.body)),
+    );
+  }),
+);
+modules.delete(
+  "/kano/specs/:specId",
+  requireAction("kano.manage"),
+  asyncHandler(async (req, res) => {
+    await kano.deleteKanoSpec(idParam(req, "specId"));
+    res.status(204).end();
+  }),
+);
 modules.patch(
   "/kano/:id",
   requireAction("kano.edit"),
@@ -365,15 +456,21 @@ modules.patch(
     const patch = parse(updateKanoSchema, req.body);
     // Evaluating (categorising) a request stays with the PM.
     if (patch.kanoCategory !== undefined && !can(actorOf(res), "kano.manage")) throw forbidden();
-    res.json(await kano.updateKano(idParam(req), patch));
+    res.json(await kano.updateKano(actorOf(res), idParam(req), patch));
   }),
 );
 modules.patch(
   "/kano/:id/specs/:specId",
   requireAction("kano.edit"),
   asyncHandler(async (req, res) => {
-    const { isCompleted } = parse(toggleKanoSpecSchema, req.body);
-    res.json(await kano.setKanoSpecCompleted(idParam(req), idParam(req, "specId"), isCompleted));
+    const patch = parse(updateKanoSpecSchema, req.body);
+    if (Object.keys(patch).length === 1 && patch.isCompleted !== undefined) {
+      res.json(
+        await kano.setKanoSpecCompleted(idParam(req), idParam(req, "specId"), patch.isCompleted),
+      );
+      return;
+    }
+    res.json(await kano.updateKanoSpec(idParam(req, "specId"), patch, idParam(req)));
   }),
 );
 modules.delete(
@@ -396,6 +493,27 @@ modules.get(
   "/ost",
   asyncHandler(async (_req, res) => {
     res.json(await ost.getTree(undefined, await getVisibleProjectIds(actorOf(res))));
+  }),
+);
+modules.get(
+  "/projects/:id/ost/solutions",
+  asyncHandler(async (req, res) => {
+    res.json({ items: await ost.listSolutions(idParam(req)) });
+  }),
+);
+modules.post(
+  "/projects/:id/ost/solutions",
+  requireAction("ost.edit"),
+  asyncHandler(async (req, res) => {
+    res
+      .status(201)
+      .json(
+        await ost.createProjectSolution(
+          actorOf(res),
+          idParam(req),
+          parse(createSolutionSchema, req.body),
+        ),
+      );
   }),
 );
 modules.post(
