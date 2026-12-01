@@ -10,6 +10,7 @@ import type {
 } from "@myapp/shared";
 import { api } from "./client";
 import { useAdminMutation } from "./internal";
+import { WORK_ITEM_KEYS } from "./workItems";
 
 // ---------------------------------------------------------------- RAID log (Phase 5)
 export type RaidFilters = {
@@ -60,7 +61,7 @@ export const useUpdateMitigatingAction = () =>
   useAdminMutation(
     (v: { actionId: string; patch: UpdateRaidMitigatingActionInput }) =>
       api.patch<RaidMitigatingActionDto>(`/raid/mitigating-actions/${v.actionId}`, v.patch),
-    ["raid"],
+    WORK_ITEM_KEYS,
   );
 export const useToggleMitigatingAction = () =>
   useAdminMutation(
@@ -68,7 +69,7 @@ export const useToggleMitigatingAction = () =>
       api.patch<RaidMitigatingActionDto>(`/raid/${v.raidItemId}/mitigating-actions/${v.actionId}`, {
         isCompleted: v.isCompleted,
       }),
-    ["raid"],
+    WORK_ITEM_KEYS,
   );
 export const useDeleteMitigatingAction = () =>
   useAdminMutation(

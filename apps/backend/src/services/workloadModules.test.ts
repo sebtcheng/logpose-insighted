@@ -7,7 +7,7 @@ import { approveRow, createFixture, type Fixture } from "../test/helpers";
 import { getHome } from "./homeService";
 import { setKanoSpecCompleted } from "./kanoService";
 import { updateSolution } from "./ostService";
-import { setMitigatingActionCompleted } from "./raidService";
+import { setMitigatingActionCompleted, updateMitigatingAction } from "./raidService";
 import * as m from "./moduleService";
 import { memberRollups } from "./workItemRollups";
 import * as usm from "./usmService";
@@ -196,6 +196,47 @@ describe("completion toggles from Home, Workload and Projects use each module's 
     await usm.updateFeature(story.id, { isCompleted: false });
     await approveRow("raid_mitigating_actions", raid.id);
     await setMitigatingActionCompleted(raid.parentId!, raid.id, true);
+  });
+
+  it("toggles an untagged RAID mitigating action (parentId null) through updateMitigatingAction", async () => {
+    const [untagged] = await db
+      .insert(raidMitigatingActions)
+      .values({
+        projectId: f.otherProject.id,
+        createdById: f.pm.id,
+        raidItemId: null,
+        description: "Untagged RAID action",
+        responsibleId: f.m1.id,
+        targetDate: "2026-11-20",
+        isCompleted: false,
+        completedAt: null,
+        pmApproval: "APPROVED",
+      })
+      .returning();
+    expect(untagged).toBeDefined();
+    try {
+      const before = await row();
+      const itemBefore = (before.member?.items ?? []).find((i) => i.id === untagged!.id);
+      expect(itemBefore).toMatchObject({
+        sourceModule: "raid",
+        itemKind: "step",
+        parentId: null,
+        parentTitle: null,
+        isCompleted: false,
+      });
+
+      const updated = await updateMitigatingAction(untagged!.id, { isCompleted: true });
+      expect(updated.isCompleted).toBe(true);
+      expect(updated.completedAt).toBeTruthy();
+
+      const after = await row();
+      const itemAfter = (after.member?.items ?? []).find((i) => i.id === untagged!.id);
+      expect(itemAfter).toMatchObject({ isCompleted: true });
+      expect(itemAfter?.completedAt).toBeTruthy();
+      expect(after.member?.completed).toBe((before.member?.completed ?? 0) + 1);
+    } finally {
+      await db.delete(raidMitigatingActions).where(eq(raidMitigatingActions.id, untagged!.id));
+    }
   });
 });
 

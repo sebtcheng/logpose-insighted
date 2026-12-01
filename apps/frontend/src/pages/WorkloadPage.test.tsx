@@ -317,6 +317,70 @@ describe("Workload page", () => {
     });
   });
 
+  it("completes an untagged RAID action from both the row checkbox and TaskDetailModal", async () => {
+    vi.mocked(api.patch).mockResolvedValue({});
+    const untaggedRaid = item("raid-untagged", "raid", {
+      parentId: null,
+      parentTitle: null,
+      isCompleted: false,
+      scheduleStatus: "ongoing_on_time",
+    });
+    const withUntagged: WorkloadResponse = {
+      ...DATA,
+      members: DATA.members.map((m) =>
+        m.userId === "u1" ? { ...m, items: [...m.items, untaggedRaid] } : m,
+      ),
+    };
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/projects")
+        return Promise.resolve({ items: [{ id: "p1", name: "Infra", archivedAt: null }] });
+      if (url === "/workload") return Promise.resolve(withUntagged);
+      return Promise.resolve({ items: [] });
+    });
+
+    await mount();
+    await expandKlein();
+
+    // 1. Row checkbox tick
+    await act(() => {
+      checkbox("raid-untagged title")!.click();
+      return Promise.resolve();
+    });
+    await flush();
+    expect(api.patch).toHaveBeenCalledWith("/raid/mitigating-actions/raid-untagged", {
+      isCompleted: true,
+    });
+
+    // 2. Open TaskDetailModal for the untagged RAID item and click Mark as completed
+    vi.mocked(api.patch).mockClear();
+    const rowEl = [...document.querySelectorAll("[data-testid='work-item-row']")].find((r) =>
+      r.textContent?.includes("raid-untagged title"),
+    ) as HTMLElement | undefined;
+    expect(rowEl).toBeTruthy();
+    await act(() => {
+      rowEl!.click();
+      return Promise.resolve();
+    });
+    await flush();
+    const dialog = document.querySelector("[role='dialog']");
+    expect(dialog?.textContent).toContain("Parent Context");
+    expect(dialog?.textContent).toContain("—");
+    const completeBtn = [...(dialog?.querySelectorAll("button") ?? [])].find(
+      (b) => b.textContent?.trim() === "Mark as completed",
+    );
+    expect(completeBtn).toBeTruthy();
+    expect(completeBtn?.disabled).toBe(false);
+    await act(() => {
+      completeBtn!.click();
+      return Promise.resolve();
+    });
+    await flush();
+    expect(api.patch).toHaveBeenCalledWith("/raid/mitigating-actions/raid-untagged", {
+      isCompleted: true,
+    });
+    expect(dialog?.textContent).toContain("Mark as incomplete");
+  });
+
   it("rolls the checkbox back when the request fails", async () => {
     vi.mocked(api.patch).mockRejectedValue(new Error("nope"));
     await mount();

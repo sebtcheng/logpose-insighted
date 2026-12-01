@@ -3,6 +3,7 @@ import { Badge, Button, Divider, Group, Modal, Stack, Text } from "@mantine/core
 import { SOURCE_MODULE_LABELS, type ScheduleStatus, type WorkItem } from "@myapp/shared";
 import { useToggleWorkItem } from "../api/hooks";
 import { useAuth, useIsPm } from "../auth";
+import { isCheckable } from "../lib/workItemToggle";
 import { fmtDate, toast } from "./ui";
 import { approvalGateProps, PmApprovalBadge } from "./PmApprovalBadge";
 import { useGovernedUpdate } from "./useGovernedUpdate";
@@ -38,8 +39,9 @@ export function TaskDetailModal({
   const isProject = item.sourceModule === "project";
   const canEdit = !isProject || isPm || item.assigneeId === user.id;
   const gate = approvalGateProps(item.pmApproval);
+  const checkable = isCheckable(item);
   const isPending = toggle.isPending || gov.isPending;
-  const disabled = !canEdit || isPending || gate.disabled;
+  const disabled = !checkable || !canEdit || isPending || gate.disabled;
 
   const handleToggle = () => {
     const next = !completed;

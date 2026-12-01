@@ -404,6 +404,24 @@ describe("RAID API", () => {
       const survived = afterDelete.untaggedActions.find((a) => a.id === action.id);
       expect(survived).toBeDefined();
       expect(survived?.raidItemId).toBeNull();
+
+      // Toggling completion on an untagged action via /api/raid/mitigating-actions/:actionId requires PM approval.
+      expect(
+        (
+          await member
+            .patch(`/api/raid/mitigating-actions/${action.id}`)
+            .send({ isCompleted: true })
+        ).status,
+      ).toBe(403);
+      await approveAll(f.project.id);
+      const toggled = await member
+        .patch(`/api/raid/mitigating-actions/${action.id}`)
+        .send({ isCompleted: true });
+      expect(toggled.status).toBe(200);
+      expect(json<{ isCompleted: boolean; completedAt: string | null }>(toggled)).toMatchObject({
+        isCompleted: true,
+      });
+      expect(json<{ completedAt: string | null }>(toggled).completedAt).not.toBeNull();
     });
   });
 });
