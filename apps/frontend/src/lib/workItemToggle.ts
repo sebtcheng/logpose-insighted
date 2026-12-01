@@ -24,9 +24,13 @@ export function workItemToggleRequest(item: WorkItem, isCompleted: boolean): Tog
         ? { path: `/kano/${item.parentId}/specs/${item.id}`, body: { isCompleted } }
         : null;
     case "raid":
-      return item.itemKind === "step" && item.parentId
-        ? { path: `/raid/${item.parentId}/mitigating-actions/${item.id}`, body: { isCompleted } }
-        : null;
+      if (item.itemKind !== "step") return null;
+      return {
+        path: item.parentId
+          ? `/raid/${item.parentId}/mitigating-actions/${item.id}`
+          : `/raid/mitigating-actions/${item.id}`,
+        body: { isCompleted },
+      };
     default:
       return null;
   }
