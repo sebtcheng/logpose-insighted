@@ -190,6 +190,14 @@ const EMPTY_WORK_FILTERS: WorkColFilters = {
   approvals: [],
 };
 
+/** Keeps the open TaskDetailModal bound to the latest item after optimistic updates or query refetches. */
+function resolveSelectedTask(items: WorkItem[], selected: WorkItem | null): WorkItem | null {
+  if (!selected) return null;
+  return (
+    items.find((i) => i.id === selected.id && i.sourceModule === selected.sourceModule) ?? selected
+  );
+}
+
 /** Work items as a table with the project as its own column. */
 export function WorkItemsTable({
   items,
@@ -491,7 +499,7 @@ export function WorkItemsTable({
         />
       ) : null}
       <TaskDetailModal
-        item={selectedTask}
+        item={resolveSelectedTask(items, selectedTask)}
         projectName={selectedTask ? projectNames.get(selectedTask.projectId) : undefined}
         onClose={() => setSelectedTask(null)}
       />
@@ -568,7 +576,7 @@ export function WorkItemsCards({
         })}
       </SimpleGrid>
       <TaskDetailModal
-        item={selectedTask}
+        item={resolveSelectedTask(items, selectedTask)}
         projectName={selectedTask ? projectNames.get(selectedTask.projectId) : undefined}
         onClose={() => setSelectedTask(null)}
       />
@@ -629,7 +637,7 @@ export function WorkItemsView({
         />
       ))}
       <TaskDetailModal
-        item={selectedTask}
+        item={resolveSelectedTask(items, selectedTask)}
         projectName={selectedTask ? projectNames.get(selectedTask.projectId) : undefined}
         onClose={() => setSelectedTask(null)}
       />

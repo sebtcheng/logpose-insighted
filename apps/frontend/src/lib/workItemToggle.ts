@@ -20,9 +20,13 @@ export function workItemToggleRequest(item: WorkItem, isCompleted: boolean): Tog
         body: { validationStatus: statusForTick(isCompleted) },
       };
     case "kano":
-      return item.itemKind === "step" && item.parentId
-        ? { path: `/kano/${item.parentId}/specs/${item.id}`, body: { isCompleted } }
-        : null;
+      if (item.itemKind !== "step") return null;
+      return {
+        path: item.parentId
+          ? `/kano/${item.parentId}/specs/${item.id}`
+          : `/kano/specs/${item.id}`,
+        body: { isCompleted },
+      };
     case "raid":
       if (item.itemKind !== "step") return null;
       return {
