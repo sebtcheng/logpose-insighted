@@ -405,6 +405,21 @@ describe("Kano API", () => {
       const survived = afterDelete.untaggedSpecs.find((s) => s.id === spec.id);
       expect(survived).toBeDefined();
       expect(survived?.kanoRequestId).toBeNull();
+
+      // Reassigning a spec to another project persists projectId and rejects non-existent projects.
+      const moved = await pm
+        .patch(`/api/kano/specs/${spec.id}`)
+        .send({ projectId: f.otherProject.id });
+      expect(moved.status).toBe(200);
+      expect(json<{ projectId: string; kanoRequestId: string | null }>(moved)).toMatchObject({
+        projectId: f.otherProject.id,
+        kanoRequestId: null,
+      });
+
+      const invalidMove = await pm
+        .patch(`/api/kano/specs/${spec.id}`)
+        .send({ projectId: "00000000-0000-0000-0000-000000000000" });
+      expect(invalidMove.status).toBe(404);
     });
   });
 });

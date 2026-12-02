@@ -16,6 +16,7 @@ import {
   useCreateOpportunity,
   useCreateOutcome,
   useDeleteSolution,
+  useProjects,
   useUpdateSolution,
   useUsers,
 } from "../api/hooks";
@@ -66,9 +67,12 @@ function OstSolutionDetailModal({
 }) {
   const { solution: s, outcome, projectName } = row;
   const editable = !ctx.readOnly;
+  const projects = useProjects();
   const users = useUsers();
   const updateSolution = useUpdateSolution();
-  const createOutcome = useCreateOutcome(s.projectId);
+
+  const [projectId, setProjectId] = useState(s.projectId);
+  const createOutcome = useCreateOutcome(projectId);
   const createOpportunity = useCreateOpportunity();
 
   const [title, setTitle] = useState(s.title);
@@ -84,9 +88,19 @@ function OstSolutionDetailModal({
   const [addingReq, setAddingReq] = useState(false);
   const [newReqTitle, setNewReqTitle] = useState("");
 
+  const projectOptions = useMemo(() => {
+    const list = (projects.data ?? [])
+      .filter((p) => !p.archivedAt || p.id === projectId)
+      .map((p) => ({ value: p.id, label: p.name }));
+    if (!list.some((p) => p.value === projectId)) {
+      list.unshift({ value: projectId, label: projectName || projectId });
+    }
+    return list;
+  }, [projects.data, projectId, projectName]);
+
   const projectOutcomes = useMemo(
-    () => ctx.tree.outcomes.filter((o) => o.projectId === s.projectId),
-    [ctx.tree.outcomes, s.projectId],
+    () => ctx.tree.outcomes.filter((o) => o.projectId === projectId),
+    [ctx.tree.outcomes, projectId],
   );
   const outcomeOptions = useMemo(
     () => projectOutcomes.map((o) => ({ value: o.id, label: o.title })),
@@ -143,6 +157,7 @@ function OstSolutionDetailModal({
       await updateSolution.mutateAsync({
         id: s.id,
         patch: {
+          ...(projectId !== s.projectId ? { projectId } : {}),
           title: trimmed,
           ownerId: ownerId || null,
           sprintKey: sprintKey || null,
@@ -164,9 +179,20 @@ function OstSolutionDetailModal({
     <SideModal opened onClose={onClose} title={`${s.code} — Solution details`} size="lg">
       <form onSubmit={(e) => void handleSave(e)}>
         <Stack>
-          <Text size="xs" c="dimmed">
-            Project: <b>{projectName}</b>
-          </Text>
+          <Select
+            label="Project"
+            allowDeselect={false}
+            searchable
+            disabled={!editable}
+            data={projectOptions}
+            value={projectId}
+            onChange={(nextProj) => {
+              if (!nextProj || nextProj === projectId) return;
+              setProjectId(nextProj);
+              setSelectedOutcomeId(null);
+              setOpportunityId(null);
+            }}
+          />
           <TextInput
             label="Solution"
             required

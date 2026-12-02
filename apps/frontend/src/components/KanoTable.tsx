@@ -13,7 +13,7 @@ import {
 } from "@mantine/core";
 import { useMemo, useState } from "react";
 import { KANO_LABELS, type KanoCategory, type KanoDto, type KanoSpecDto } from "@myapp/shared";
-import { useCreateKano, useUpdateKanoSpec, useUsers } from "../api/hooks";
+import { useCreateKano, useProjects, useUpdateKanoSpec, useUsers } from "../api/hooks";
 import {
   filterAndSortKanoRows,
   flattenKanoRows,
@@ -52,10 +52,12 @@ function KanoSpecDetailModal({
   onEditParent: (r: KanoDto) => void;
 }) {
   const { spec, parent, projectName } = row;
+  const projects = useProjects();
   const users = useUsers();
   const updateSpec = useUpdateKanoSpec();
-  const createKano = useCreateKano(spec.projectId);
 
+  const [projectId, setProjectId] = useState(spec.projectId);
+  const createKano = useCreateKano(projectId);
   const [label, setLabel] = useState(spec.label);
   const [responsibleId, setResponsibleId] = useState<string | null>(spec.responsibleId);
   const [sprintKey, setSprintKey] = useState(sprintDraftValue(spec.sprintKey, spec.targetDate));
@@ -65,12 +67,22 @@ function KanoSpecDetailModal({
   const [addingParent, setAddingParent] = useState(false);
   const [newRequestText, setNewRequestText] = useState("");
 
+  const projectOptions = useMemo(() => {
+    const list = (projects.data ?? [])
+      .filter((p) => !p.archivedAt || p.id === projectId)
+      .map((p) => ({ value: p.id, label: p.name }));
+    if (!list.some((p) => p.value === projectId)) {
+      list.unshift({ value: projectId, label: projectName || projectId });
+    }
+    return list;
+  }, [projects.data, projectId, projectName]);
+
   const requestOptions = useMemo(
     () =>
       items
-        .filter((r) => r.projectId === spec.projectId)
+        .filter((r) => r.projectId === projectId)
         .map((r) => ({ value: r.id, label: kanoTagLabel(r) })),
-    [items, spec.projectId],
+    [items, projectId],
   );
   const staffOptions = useMemo(
     () =>
@@ -92,6 +104,7 @@ function KanoSpecDetailModal({
         {
           specId: spec.id,
           patch: {
+            ...(projectId !== spec.projectId ? { projectId } : {}),
             label: trimmed,
             kanoRequestId: targetRequestId,
             responsibleId: responsibleId || null,
@@ -123,9 +136,19 @@ function KanoSpecDetailModal({
     <SideModal opened onClose={onClose} title="Revision spec details" size="lg">
       <form onSubmit={handleSave}>
         <Stack>
-          <Text size="xs" c="dimmed">
-            Project: <b>{projectName}</b>
-          </Text>
+          <Select
+            label="Project"
+            allowDeselect={false}
+            searchable
+            disabled={!editable}
+            data={projectOptions}
+            value={projectId}
+            onChange={(nextProj) => {
+              if (!nextProj || nextProj === projectId) return;
+              setProjectId(nextProj);
+              setKanoRequestId(null);
+            }}
+          />
           <TextInput
             label="Task / Spec"
             required

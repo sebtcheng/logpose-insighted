@@ -163,6 +163,7 @@ export const createActivitySchema = z.object({
 /** Full edit, PM only. */
 export const updateActivitySchema = z
   .object({
+    projectId: id,
     subprojectId: id.nullable(),
     sprintId: id.nullable(),
     assigneeId: id.nullable(),
@@ -556,6 +557,7 @@ export const createRaidMitigatingActionSchema = z.object({
 });
 export const updateRaidMitigatingActionSchema = z
   .object({
+    projectId: id,
     raidItemId: id.nullable(),
     description: text(500),
     isCompleted: z.boolean(),

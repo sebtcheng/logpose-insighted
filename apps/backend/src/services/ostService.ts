@@ -28,6 +28,7 @@ import { can, type Actor } from "../permissions";
 import { recordOverride } from "./governanceService";
 import { assertCompletionAllowed } from "./approvalGate";
 import { sprintColumns, sprintColumnsOrUndefined } from "./sprintWrite";
+import { nextSeq } from "./seq";
 import { scopeCondition, type ProjectScope } from "./visibilityService";
 import {
   createOpportunity as insertOpportunity,
@@ -408,33 +409,49 @@ export async function createSolution(
 
 export async function updateSolution(id: string, patch: UpdateSolutionInput) {
   if (Object.keys(patch).length === 0) throw unprocessable("Nothing to change");
-  const [current] = await db
-    .select({
-      projectId: ostSolutions.projectId,
-      pmApproval: ostSolutions.pmApproval,
-      validationStatus: ostSolutions.validationStatus,
-    })
-    .from(ostSolutions)
-    .where(eq(ostSolutions.id, id))
-    .limit(1);
-  if (!current) throw notFound("Solution");
-  await assertOpen(db, current.projectId);
-  if (patch.opportunityId !== undefined && patch.opportunityId !== null) {
-    await assertOpportunityInProject(db, patch.opportunityId, current.projectId);
-  }
-  assertCompletionAllowed(current.pmApproval, {
-    wasCompleted: current.validationStatus === "validated",
-    willComplete: patch.validationStatus === "validated",
+  return db.transaction(async (tx) => {
+    const [current] = await tx
+      .select({
+        projectId: ostSolutions.projectId,
+        pmApproval: ostSolutions.pmApproval,
+        validationStatus: ostSolutions.validationStatus,
+      })
+      .from(ostSolutions)
+      .where(eq(ostSolutions.id, id))
+      .for("update")
+      .limit(1);
+    if (!current) throw notFound("Solution");
+    await assertOpen(tx, current.projectId);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== current.projectId;
+    const effectiveProjectId = projectChanged ? patch.projectId! : current.projectId;
+    if (projectChanged) await assertOpen(tx, effectiveProjectId);
+    if (patch.opportunityId !== undefined && patch.opportunityId !== null) {
+      await assertOpportunityInProject(tx, patch.opportunityId, effectiveProjectId);
+    }
+    assertCompletionAllowed(current.pmApproval, {
+      wasCompleted: current.validationStatus === "validated",
+      willComplete: patch.validationStatus === "validated",
+    });
+    const { sprintKey, projectId: _projectId, opportunityId, ...rest } = patch;
+    const sprintCols = sprintColumnsOrUndefined({ sprintKey, targetDate: rest.targetDate });
+    const nextOpportunityId =
+      opportunityId !== undefined ? opportunityId : projectChanged ? null : undefined;
+    const seqUpdate = projectChanged
+      ? { projectId: effectiveProjectId, seq: await nextSeq(tx, effectiveProjectId, "ost") }
+      : {};
+    const [row] = await tx
+      .update(ostSolutions)
+      .set({
+        ...rest,
+        ...seqUpdate,
+        ...(nextOpportunityId !== undefined ? { opportunityId: nextOpportunityId } : {}),
+        ...sprintCols,
+      })
+      .where(eq(ostSolutions.id, id))
+      .returning();
+    if (!row) throw notFound("Solution");
+    return row;
   });
-  const { sprintKey, ...rest } = patch;
-  const sprintCols = sprintColumnsOrUndefined({ sprintKey, targetDate: rest.targetDate });
-  const [row] = await db
-    .update(ostSolutions)
-    .set({ ...rest, ...sprintCols })
-    .where(eq(ostSolutions.id, id))
-    .returning();
-  if (!row) throw notFound("Solution");
-  return row;
 }
 
 export async function deleteSolution(id: string) {

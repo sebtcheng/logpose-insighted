@@ -69,6 +69,7 @@ export const createSolutionSchema = z.object({
 });
 export const updateSolutionSchema = z
   .object({
+    projectId: id,
     opportunityId: id.nullable(),
     title: text(300),
     ownerId: id.nullable(),

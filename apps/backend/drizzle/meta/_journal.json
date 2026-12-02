@@ -274,6 +274,13 @@
       "when": 1796025000000,
       "tag": "0039_decouple_module_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1796111400000,
+      "tag": "0040_decouple_usm_features",
+      "breakpoints": true
     }
   ]
 }

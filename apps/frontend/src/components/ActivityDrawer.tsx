@@ -35,6 +35,7 @@ import {
   useComments,
   useDependencies,
   useEvents,
+  useProjects,
   useReleases,
   useStoryMap,
   useRemoveDependency,
@@ -384,12 +385,10 @@ function MemberDetails({ activity, editable }: { activity: ActivityDto; editable
 
 function PmDetails({ activity }: { activity: ActivityDto }) {
   const gov = useGovernedUpdate(activity.id);
+  const projects = useProjects();
   const users = useUsers();
-  const subs = useSubprojects(activity.projectId);
-  const sprints = useSprints(activity.projectId);
-  const releases = useReleases(activity.projectId);
-  const storyMap = useStoryMap(activity.projectId);
   const [form, setForm] = useState({
+    projectId: activity.projectId,
     title: activity.title,
     description: activity.description ?? "",
     status: activity.status,
@@ -404,12 +403,17 @@ function PmDetails({ activity }: { activity: ActivityDto }) {
     dueDate: activity.dueDate ?? "",
     percentComplete: activity.percentComplete as number | string,
   });
+  const subs = useSubprojects(form.projectId);
+  const sprints = useSprints(form.projectId);
+  const releases = useReleases(form.projectId);
+  const storyMap = useStoryMap(form.projectId);
   // The parent remounts this component (key) whenever the server copy changes, so the form re-initializes then.
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
 
   const save = () => {
     const patch: UpdateActivityInput = {};
+    if (form.projectId !== activity.projectId) patch.projectId = form.projectId;
     if (form.title.trim() !== activity.title) patch.title = form.title.trim();
     if (form.description !== (activity.description ?? "")) patch.description = form.description;
     if (form.status !== activity.status) patch.status = form.status;
@@ -442,6 +446,26 @@ function PmDetails({ activity }: { activity: ActivityDto }) {
         label="Title"
         value={form.title}
         onChange={(e) => set("title", e.currentTarget.value)}
+      />
+      <Select
+        label="Project"
+        allowDeselect={false}
+        searchable
+        value={form.projectId}
+        onChange={(v) => {
+          if (!v || v === form.projectId) return;
+          setForm((f) => ({
+            ...f,
+            projectId: v,
+            subprojectId: NONE,
+            sprintId: NONE,
+            releaseId: NONE,
+            userStoryId: NONE,
+          }));
+        }}
+        data={(projects.data ?? [])
+          .filter((p) => !p.archivedAt || p.id === form.projectId)
+          .map((p) => ({ value: p.id, label: p.name }))}
       />
       <Textarea
         label="Description"

@@ -5,7 +5,7 @@ import { db } from "../db/client";
 import { kanoRequestSpecs, raidMitigatingActions } from "../db/schema";
 import { approveRow, createFixture, type Fixture } from "../test/helpers";
 import { getHome } from "./homeService";
-import { setKanoSpecCompleted } from "./kanoService";
+import { listKanoSpecs, setKanoSpecCompleted } from "./kanoService";
 import { updateSolution } from "./ostService";
 import { setMitigatingActionCompleted, updateMitigatingAction } from "./raidService";
 import * as m from "./moduleService";
@@ -131,6 +131,61 @@ describe("workload across modules", () => {
     expect(sum((r) => r.onTime)).toBe(home.summary.onTime);
     expect(sum((r) => r.delayed)).toBe(home.summary.delayed);
     expect(members.find((r) => r.userId === null)?.total).toBe(1); // the unowned solution
+  });
+
+  it("includes backlog, current sprint, and next sprint tasks while excluding future sprints beyond next sprint", async () => {
+    // Backlog (no due date), next sprint (Nov 26 -> S48), and future sprint+3 (Dec 10 -> S50)
+    const inserted = await db
+      .insert(kanoRequestSpecs)
+      .values([
+        {
+          projectId: f.otherProject.id,
+          createdById: f.pm.id,
+          label: "Backlog spec",
+          responsibleId: f.m2.id,
+          targetDate: null,
+          pmApproval: "APPROVED",
+        },
+        {
+          projectId: f.otherProject.id,
+          createdById: f.pm.id,
+          label: "Next sprint spec",
+          responsibleId: f.m2.id,
+          targetDate: "2026-11-26",
+          sprintKey: "2026-S48",
+          pmApproval: "APPROVED",
+        },
+        {
+          projectId: f.otherProject.id,
+          createdById: f.pm.id,
+          label: "Future sprint+3 spec",
+          responsibleId: f.m2.id,
+          targetDate: "2026-12-10",
+          sprintKey: "2026-S50",
+          pmApproval: "APPROVED",
+        },
+      ])
+      .returning({ id: kanoRequestSpecs.id });
+
+    const wl = await getWorkload({ now: NOW, scope: [f.project.id, f.otherProject.id] });
+    const m2Row = wl.items.find((r) => r.userId === f.m2.id)!;
+    const m2Member = wl.members.find((r) => r.userId === f.m2.id)!;
+    const titles = m2Member.items.map((i) => i.title);
+
+    expect(titles).toContain("Backlog spec");
+    expect(titles).toContain("Next sprint spec");
+    expect(titles).not.toContain("Future sprint+3 spec");
+    expect(m2Row.sprintBacklog).toBe(1);
+    expect(m2Row.upcomingSprintsTotal).toBe(1);
+
+    // Non-Workload views (Kano) still see the future sprint task.
+    const kanoSpecs = await listKanoSpecs(f.otherProject.id);
+    expect(kanoSpecs.some((s) => s.label === "Future sprint+3 spec")).toBe(true);
+
+    // Cleanup inserted specs so later tests stay isolated.
+    for (const specRow of inserted) {
+      await db.delete(kanoRequestSpecs).where(eq(kanoRequestSpecs.id, specRow.id));
+    }
   });
 });
 

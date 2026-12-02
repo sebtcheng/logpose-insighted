@@ -85,6 +85,7 @@ async function featuresByStep(
       asc(usmStepFeatures.id),
     );
   for (const { f, name } of rows) {
+    if (!f.stepId) continue;
     const list = out.get(f.stepId) ?? [];
     list.push(toFeatureDto(f, name));
     out.set(f.stepId, list);
@@ -401,21 +402,39 @@ export async function updateFeature(
       .select()
       .from(usmStepFeatures)
       .where(eq(usmStepFeatures.id, id))
+      .for("update")
       .limit(1);
     if (!cur) throw notFound("Feature");
+    await assertProjectOpen(tx, cur.projectId);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
+    const effectiveProjectId = projectChanged ? patch.projectId! : cur.projectId;
+    if (projectChanged) await assertProjectOpen(tx, effectiveProjectId);
+    if (patch.stepId !== undefined && patch.stepId !== null) {
+      const [step] = await tx
+        .select({ projectId: usmSteps.projectId })
+        .from(usmSteps)
+        .where(eq(usmSteps.id, patch.stepId))
+        .limit(1);
+      if (!step || step.projectId !== effectiveProjectId) {
+        throw unprocessable("Step does not belong to this project");
+      }
+    }
     if (patch.responsibleId !== undefined) {
       await assertResponsibleUsers(tx, [patch.responsibleId], [cur.responsibleId]);
     }
-    const { isCompleted, sprintKey, ...rest } = patch;
+    const { isCompleted, sprintKey, projectId: _projectId, stepId, ...rest } = patch;
     assertCompletionAllowed(cur.pmApproval, {
       wasCompleted: cur.isCompleted,
       willComplete: isCompleted === true,
     });
     const sprintCols = sprintColumnsOrUndefined({ sprintKey, targetDate: rest.targetDate });
+    const nextStepId = stepId !== undefined ? stepId : projectChanged ? null : undefined;
     await tx
       .update(usmStepFeatures)
       .set({
         ...rest,
+        ...(projectChanged ? { projectId: effectiveProjectId } : {}),
+        ...(nextStepId !== undefined ? { stepId: nextStepId } : {}),
         ...sprintCols,
         ...(isCompleted === undefined
           ? {}

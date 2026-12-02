@@ -522,4 +522,37 @@ describe("Workload page as a team member", () => {
     });
     expect(document.body.textContent).toContain("Hidden Project");
   });
+
+  it("excludes tasks scheduled beyond the next sprint from the expanded Workload task list", async () => {
+    const futureItem = item("future-1", "ost", {
+      title: "Far future sprint task",
+      dueDate: "2099-01-10",
+    });
+    const backlogItem = item("backlog-1", "kano", {
+      title: "Backlog task",
+      dueDate: null,
+    });
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url === "/projects")
+        return Promise.resolve({ items: [{ id: "p1", name: "Infra", archivedAt: null }] });
+      if (url === "/workload")
+        return Promise.resolve({
+          ...DATA,
+          members: DATA.members.map((m) =>
+            m.userId === "u1" ? { ...m, items: [...m.items, backlogItem, futureItem] } : m,
+          ),
+        });
+      return Promise.resolve({ items: [] });
+    });
+    await mount();
+    const toggle = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes("Klein"),
+    )!;
+    await act(async () => {
+      toggle.click();
+      await Promise.resolve();
+    });
+    expect(document.body.textContent).toContain("Backlog task");
+    expect(document.body.textContent).not.toContain("Far future sprint task");
+  });
 });

@@ -63,9 +63,7 @@ export const usmStepFeatures = pgTable(
     projectId: uuid("project_id")
       .notNull()
       .references(() => projects.id, { onDelete: "cascade" }),
-    stepId: uuid("step_id")
-      .notNull()
-      .references(() => usmSteps.id, { onDelete: "restrict" }),
+    stepId: uuid("step_id").references(() => usmSteps.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     isCompleted: boolean("is_completed").notNull().default(false),
     completedAt: timestamp("completed_at", { withTimezone: true }),

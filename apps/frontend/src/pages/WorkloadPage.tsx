@@ -12,7 +12,12 @@ import {
 } from "@mantine/core";
 import { Fragment, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { sortTasksOngoingFirst, type WorkItem, type WorkloadSprintMetrics } from "@myapp/shared";
+import {
+  isWithinWorkloadSprintWindow,
+  sortTasksOngoingFirst,
+  type WorkItem,
+  type WorkloadSprintMetrics,
+} from "@myapp/shared";
 import { ColumnHeader, compareNullable, toggleSortConfig, type SortConfig } from "../components/ColumnHeader";
 import { PaginationBar, paginateItems } from "../components/PaginationBar";
 import { WorkItemsTable } from "../components/WorkItems";
@@ -332,7 +337,11 @@ export function WorkloadPage() {
                           <Collapse in={expanded === r.userId}>
                             {expanded === r.userId ? (
                               <WorkList
-                                items={sortTasksOngoingFirst(byUser.get(r.userId)?.items ?? [])}
+                                items={sortTasksOngoingFirst(
+                                  (byUser.get(r.userId)?.items ?? []).filter((i) =>
+                                    isWithinWorkloadSprintWindow(i),
+                                  ),
+                                )}
                                 projectNames={projectNames}
                               />
                             ) : null}
@@ -380,7 +389,10 @@ export function WorkloadPage() {
                       <Table.Tr>
                         <Table.Td colSpan={7} p={0} style={{ borderBottom: "none" }}>
                           <Collapse in={expanded === "unassigned"}>
-                            <WorkList items={unassigned.items} projectNames={projectNames} />
+                            <WorkList
+                              items={unassigned.items.filter((i) => isWithinWorkloadSprintWindow(i))}
+                              projectNames={projectNames}
+                            />
                           </Collapse>
                         </Table.Td>
                       </Table.Tr>

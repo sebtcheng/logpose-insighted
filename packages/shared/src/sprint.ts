@@ -126,6 +126,21 @@ export function resolveStoredSprint(
   return null;
 }
 
+/**
+ * Workload window: backlog (no sprint/due date, or past/overdue), current sprint, and the single
+ * immediately following next sprint. Tasks scheduled beyond the next sprint's Sunday end date are excluded.
+ */
+export function isWithinWorkloadSprintWindow(
+  item: { sprintKey?: string | null; dueDate?: string | null },
+  today: string = manilaToday(),
+): boolean {
+  const sprintEnd = resolveStoredSprint(item.sprintKey, item.dueDate)?.endDate ?? item.dueDate ?? null;
+  if (sprintEnd === null) return true;
+  const currentEnd = sprintEndDateFor(today);
+  const nextEnd = toIso(toUtcMs(currentEnd) + 7 * DAY_MS);
+  return sprintEnd <= nextEnd;
+}
+
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const refSprintsQuerySchema = z.object({ from: isoDay.optional(), to: isoDay.optional() });
 
