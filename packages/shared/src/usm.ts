@@ -59,6 +59,8 @@ export const createUsmFeatureSchema = z.object({
 });
 export const updateUsmFeatureSchema = z
   .object({
+    projectId: id,
+    stepId: id.nullable(),
     title: text(300),
     responsibleId: id.nullable(),
     targetDate: isoDate.nullable(),
@@ -88,7 +90,7 @@ export type UsmPersonaDto = {
 export type UsmFeatureDto = {
   id: string;
   projectId: string;
-  stepId: string;
+  stepId: string | null;
   title: string;
   isCompleted: boolean;
   completedAt: string | null;

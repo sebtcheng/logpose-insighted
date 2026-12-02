@@ -404,21 +404,41 @@ export async function update(
     if (!canEditActivityFields(ctx.actor, current.assigneeId, changedFields)) {
       throw forbidden("You can only update status, progress and blockers on your own activities");
     }
+    const projectChanged =
+      patch.projectId !== undefined && patch.projectId !== current.projectId;
+    const effectiveProjectId = projectChanged ? patch.projectId! : current.projectId;
+    if (projectChanged) {
+      // Ensure the source project is writable too if needed, and validate target project + scoped links.
+      await assertProjectWritable(t, current.projectId, null, null);
+    }
+    const nextSubprojectId =
+      patch.subprojectId !== undefined
+        ? patch.subprojectId
+        : projectChanged
+          ? null
+          : current.subprojectId;
+    const nextSprintId =
+      patch.sprintId !== undefined ? patch.sprintId : projectChanged ? null : current.sprintId;
+    const nextReleaseId =
+      patch.releaseId !== undefined ? patch.releaseId : projectChanged ? null : undefined;
+    const nextUserStoryId =
+      patch.userStoryId !== undefined ? patch.userStoryId : projectChanged ? null : undefined;
+
     await assertProjectWritable(
       t,
-      current.projectId,
+      effectiveProjectId,
       patch.subprojectId === undefined ? null : patch.subprojectId,
       patch.sprintId === undefined ? null : patch.sprintId,
     );
-    await assertLinks(t, current.projectId, patch.userStoryId);
+    await assertLinks(t, effectiveProjectId, nextUserStoryId);
     // Writes to an already-archived subproject are rejected even when the subproject is unchanged.
-    if (current.subprojectId && patch.subprojectId === undefined) {
+    if (!projectChanged && current.subprojectId && patch.subprojectId === undefined) {
       await assertProjectWritable(t, current.projectId, current.subprojectId, null);
     }
 
     const next = {
-      subprojectId: patch.subprojectId === undefined ? current.subprojectId : patch.subprojectId,
-      sprintId: patch.sprintId === undefined ? current.sprintId : patch.sprintId,
+      subprojectId: nextSubprojectId,
+      sprintId: nextSprintId,
       assigneeId: patch.assigneeId === undefined ? current.assigneeId : patch.assigneeId,
       status: patch.status ?? current.status,
       percentComplete: patch.percentComplete ?? current.percentComplete,
@@ -437,7 +457,7 @@ export async function update(
     // Definition of Done gate.
     const dodOverride =
       next.status === "done" && current.status !== "done"
-        ? await enforceDod(t, ctx.actor, activityId, current.projectId, patch.overrideReason)
+        ? await enforceDod(t, ctx.actor, activityId, effectiveProjectId, patch.overrideReason)
         : null;
     // PM approval gate: an activity can only move to done once a Project Manager approved it.
     assertCompletionAllowed(current.pmApproval, {
@@ -495,6 +515,7 @@ export async function update(
     await t
       .update(activities)
       .set({
+        ...(projectChanged ? { projectId: effectiveProjectId } : {}),
         subprojectId: next.subprojectId,
         sprintId: next.sprintId,
         assigneeId: next.assigneeId,
@@ -510,8 +531,8 @@ export async function update(
         ...(patch.workType === undefined ? {} : { workType: patch.workType }),
         ...(patch.track === undefined ? {} : { track: patch.track }),
         ...(patch.dueDate === undefined ? {} : { dueDate: patch.dueDate }),
-        ...(patch.releaseId === undefined ? {} : { releaseId: patch.releaseId }),
-        ...(patch.userStoryId === undefined ? {} : { userStoryId: patch.userStoryId }),
+        ...(nextReleaseId === undefined ? {} : { releaseId: nextReleaseId }),
+        ...(nextUserStoryId === undefined ? {} : { userStoryId: nextUserStoryId }),
         ...(ctx.now ? { updatedAt: now } : {}),
       })
       .where(eq(activities.id, activityId));

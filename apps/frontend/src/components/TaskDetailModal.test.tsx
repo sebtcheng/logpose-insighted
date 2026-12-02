@@ -67,11 +67,23 @@ beforeAll(() => {
       disconnect = () => undefined;
     },
   );
+  Element.prototype.scrollIntoView = () => undefined;
 });
 
 beforeEach(() => {
   auth.id = "u1";
   auth.role = "pm";
+  vi.mocked(api.get).mockImplementation((url: string) => {
+    if (url === "/projects") {
+      return Promise.resolve({
+        items: [
+          { id: "p1", name: "Infra", code: "INF", archivedAt: null },
+          { id: "p2", name: "Portal", code: "PRT", archivedAt: null },
+        ],
+      });
+    }
+    return Promise.resolve({ items: [] });
+  });
   vi.mocked(api.patch).mockResolvedValue({});
 });
 
@@ -179,5 +191,30 @@ describe("TaskDetailModal completion gating", () => {
 
     expect(api.patch).toHaveBeenCalledWith("/activities/act-1", { status: "done" });
     expect(completeButton()?.textContent?.trim()).toBe("Mark as incomplete");
+  });
+
+  it("renders an enabled Project selector for existing tasks and submits projectId changes", async () => {
+    await mountModal(makeItem({ sourceModule: "kano", projectId: "p1" }));
+    const projectInput = document.querySelector<HTMLInputElement>('input[aria-label="Project"]');
+    expect(projectInput).toBeTruthy();
+    expect(projectInput!.disabled).toBe(false);
+
+    await act(async () => {
+      projectInput!.click();
+      await Promise.resolve();
+    });
+    await flush();
+
+    const portalOption = [...document.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent?.trim() === "Portal",
+    ) as HTMLElement;
+    expect(portalOption).toBeTruthy();
+    await act(async () => {
+      portalOption.click();
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(api.patch).toHaveBeenCalledWith("/kano/specs/task-1", { projectId: "p2" });
   });
 });

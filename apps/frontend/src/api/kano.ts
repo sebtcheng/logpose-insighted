@@ -12,6 +12,7 @@ import type {
 } from "@myapp/shared";
 import { api } from "./client";
 import { useAdminMutation } from "./internal";
+import { WORK_ITEM_KEYS } from "./workItems";
 
 // ---------------------------------------------------------------- Kano Request Tracker (Phase 7)
 export type KanoFilters = {
@@ -56,7 +57,7 @@ export const useUpdateKanoSpec = () =>
   useAdminMutation(
     (v: { specId: string; patch: UpdateKanoSpecInput }) =>
       api.patch<KanoSpecDto>(`/kano/specs/${v.specId}`, v.patch),
-    ["kano"],
+    [...WORK_ITEM_KEYS, "admin-log"],
   );
 export const useToggleKanoSpec = () =>
   useAdminMutation(

@@ -90,6 +90,13 @@ beforeAll(() => {
 beforeEach(() => {
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url === "/admin-log") return Promise.resolve(DATA);
+    if (url === "/projects")
+      return Promise.resolve({
+        items: [
+          { id: "p1", name: "Infra Portal", code: "INF", archivedAt: null },
+          { id: "p2", name: "Student App", code: "STU", archivedAt: null },
+        ],
+      });
     if (url === "/users")
       return Promise.resolve({
         items: [{ id: "u1", fullName: "Klein", isActive: true, role: "team_member", email: "k@x" }],
@@ -244,6 +251,45 @@ describe("Admin Log page", () => {
     });
     expect(api.patch).toHaveBeenCalledWith("/admin-log/items/user_story/usm-1", {
       title: "Renamed task",
+    });
+  });
+
+  it("allows editing the Project field in EditItemModal and submits projectId", async () => {
+    const el = await mount(createElement(AdminLogPage));
+    const row = el.querySelectorAll("[data-testid='admin-log-row']")[0]!;
+    await act(async () => {
+      button("Edit", row)!.click();
+      await Promise.resolve();
+    });
+    const labelEl = [...document.querySelectorAll("label")].find(
+      (l) => l.textContent?.trim() === "Project",
+    );
+    const projectInput = labelEl?.htmlFor
+      ? (document.getElementById(labelEl.htmlFor) as HTMLInputElement | null)
+      : null;
+    expect(projectInput).toBeTruthy();
+    expect(projectInput!.disabled).toBe(false);
+
+    await act(async () => {
+      projectInput!.click();
+      await Promise.resolve();
+    });
+    const option = [...document.querySelectorAll('[role="option"]')].find(
+      (o) => o.textContent?.trim() === "Student App",
+    ) as HTMLElement;
+    expect(option).toBeTruthy();
+    await act(async () => {
+      option.click();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      document
+        .querySelector("form")!
+        .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+    expect(api.patch).toHaveBeenCalledWith("/admin-log/items/user_story/usm-1", {
+      projectId: "p2",
     });
   });
 });

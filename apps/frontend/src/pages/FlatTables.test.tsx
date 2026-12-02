@@ -192,6 +192,16 @@ describe("Flat database tables with row-click side modals across Kano, RAID, and
     expect(dialog).not.toBeNull();
     expect(dialog.textContent).toContain("Parent Request");
     expect(dialog.textContent).toContain("+ Create new parent request");
+
+    // Project selector is enabled and allows changing projectId on existing specs.
+    const labelEl = [...dialog.querySelectorAll("label")].find(
+      (l) => l.textContent?.trim() === "Project",
+    );
+    const projectInput = labelEl?.htmlFor
+      ? (document.getElementById(labelEl.htmlFor) as HTMLInputElement | null)
+      : null;
+    expect(projectInput).toBeTruthy();
+    expect(projectInput!.disabled).toBe(false);
   });
 
   it("RaidPage hides Parent RAID column, filters by parent, and opens side modal on row click", async () => {

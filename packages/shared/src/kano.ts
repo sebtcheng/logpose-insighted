@@ -31,6 +31,7 @@ export const createKanoSpecSchema = z.object({
 });
 export const updateKanoSpecSchema = z
   .object({
+    projectId: id,
     kanoRequestId: id.nullable(),
     label: text(500),
     isCompleted: z.boolean(),

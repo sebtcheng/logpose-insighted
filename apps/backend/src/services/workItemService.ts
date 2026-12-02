@@ -131,8 +131,8 @@ export async function loadWorkItems(
       db
         .select({ f: usmStepFeatures, stepTitle: usmSteps.title, personaName: usmPersonas.name })
         .from(usmStepFeatures)
-        .innerJoin(usmSteps, eq(usmSteps.id, usmStepFeatures.stepId))
-        .innerJoin(usmPersonas, eq(usmPersonas.id, usmSteps.personaId))
+        .leftJoin(usmSteps, eq(usmSteps.id, usmStepFeatures.stepId))
+        .leftJoin(usmPersonas, eq(usmPersonas.id, usmSteps.personaId))
         .innerJoin(projects, eq(projects.id, usmStepFeatures.projectId))
         .where(and(live, ...projectFilter(usmStepFeatures.projectId))),
       db
@@ -184,7 +184,7 @@ export async function loadWorkItems(
         sourceModule: "user_story",
         itemKind: "step",
         title: f.title,
-        parentTitle: `${personaName} › ${stepTitle}`,
+        parentTitle: personaName && stepTitle ? `${personaName} › ${stepTitle}` : null,
         parentId: f.stepId,
         projectId: f.projectId,
         assigneeId: f.responsibleId,

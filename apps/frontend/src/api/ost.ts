@@ -14,6 +14,7 @@ import type {
 import { api } from "./client";
 import { statusForTick, withSolutionStatus } from "../lib/ostOptimistic";
 import { useAdminMutation } from "./internal";
+import { WORK_ITEM_KEYS } from "./workItems";
 
 // ---------------------------------------------------------------- Opportunity Solution Tree (Phase 8)
 export const useOstTree = (projectId: string | undefined) =>
@@ -63,7 +64,7 @@ export const useCreateProjectSolution = () =>
 export const useUpdateSolution = () =>
   useAdminMutation(
     (v: { id: string; patch: UpdateSolutionInput }) => api.patch(`/ost/solutions/${v.id}`, v.patch),
-    ["ost"],
+    [...WORK_ITEM_KEYS, "admin-log"],
   );
 export const useDeleteSolution = () =>
   useAdminMutation((id: string) => api.delete(`/ost/solutions/${id}`), ["ost"]);

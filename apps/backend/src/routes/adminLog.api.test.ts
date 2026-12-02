@@ -122,6 +122,35 @@ describe("PATCH /api/admin-log/items/:sourceModule/:itemId", () => {
     });
   });
 
+  it("moves any task to another project, clears old-project parent links, and rejects unknown projects", async () => {
+    const movedUsm = await pm.patch(url()).send({ projectId: f.otherProject.id });
+    expect(movedUsm.status).toBe(200);
+    expect(
+      json<{ projectId: string; parentId: string | null; parentTitle: string | null }>(movedUsm),
+    ).toMatchObject({
+      projectId: f.otherProject.id,
+      parentId: null,
+      parentTitle: null,
+    });
+
+    const movedRaid = await pm
+      .patch(`/api/admin-log/items/raid/${actionId}`)
+      .send({ projectId: f.otherProject.id });
+    expect(movedRaid.status).toBe(200);
+    expect(json<{ projectId: string; parentId: string | null }>(movedRaid)).toMatchObject({
+      projectId: f.otherProject.id,
+      parentId: null,
+    });
+
+    const missingProj = await pm
+      .patch(url())
+      .send({ projectId: "00000000-0000-0000-0000-000000000000" });
+    expect(missingProj.status).toBe(404);
+
+    // Move back so later tests find the feature in f.project.id if needed.
+    expect((await pm.patch(url()).send({ projectId: f.project.id })).status).toBe(200);
+  });
+
   it("rejects non-PM callers with 403 for edits and approvals", async () => {
     expect((await member.patch(url()).send({ title: "x" })).status).toBe(403);
     expect((await member.patch(`${url()}/approval`).send({ pmApproval: "APPROVED" })).status).toBe(

@@ -32,7 +32,7 @@ import {
   useSetApproval,
   useUpdateAdminLogItem,
 } from "../api/adminLog";
-import { useUsers } from "../api/hooks";
+import { useProjects, useUsers } from "../api/hooks";
 import { useIsPm } from "../auth";
 import { PmApprovalBadge, approvalGateProps } from "../components/PmApprovalBadge";
 import { SideModal } from "../components/SideModal";
@@ -91,9 +91,11 @@ function sortItems(items: WorkItem[], sort: SortConfig): WorkItem[] {
 const editableTitle = (i: WorkItem) => i.title.replace(/^OST-\d+\s+/, "");
 
 function EditItemModal({ item, onClose }: { item: WorkItem; onClose: () => void }) {
+  const projects = useProjects();
   const users = useUsers();
   const update = useUpdateAdminLogItem();
   const [title, setTitle] = useState(editableTitle(item));
+  const [projectId, setProjectId] = useState(item.projectId);
   const [assigneeId, setAssigneeId] = useState(item.assigneeId ?? "");
   const [sprintKey, setSprintKey] = useState(sprintDraftValue(null, item.dueDate));
   const [approval, setApproval] = useState<PmApproval>(item.pmApproval ?? "PENDING");
@@ -105,6 +107,7 @@ function EditItemModal({ item, onClose }: { item: WorkItem; onClose: () => void 
     if (!name) return setError("Title is required");
     const patch: AdminLogItemPatch = {
       ...(name !== editableTitle(item) ? { title: name } : {}),
+      ...(projectId !== item.projectId ? { projectId } : {}),
       ...(assigneeId !== (item.assigneeId ?? "") ? { assigneeId: assigneeId || null } : {}),
       ...(sprintKey !== sprintDraftValue(null, item.dueDate)
         ? { sprintKey: sprintKey || null }
@@ -144,6 +147,16 @@ function EditItemModal({ item, onClose }: { item: WorkItem; onClose: () => void 
               setTitle(e.currentTarget.value);
               setError(null);
             }}
+          />
+          <Select
+            label="Project"
+            allowDeselect={false}
+            searchable
+            data={(projects.data ?? [])
+              .filter((p) => !p.archivedAt || p.id === projectId)
+              .map((p) => ({ value: p.id, label: p.name }))}
+            value={projectId}
+            onChange={(v) => v && setProjectId(v)}
           />
           <Select
             label="Person responsible"

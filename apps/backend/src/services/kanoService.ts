@@ -402,8 +402,11 @@ export async function updateKanoSpec(
       throw notFound("Spec");
     }
     await assertWritable(tx, cur.projectId);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
+    const effectiveProjectId = projectChanged ? patch.projectId! : cur.projectId;
+    if (projectChanged) await assertWritable(tx, effectiveProjectId);
     if (patch.kanoRequestId !== undefined && patch.kanoRequestId !== null) {
-      await assertKanoParentInProject(tx, patch.kanoRequestId, cur.projectId);
+      await assertKanoParentInProject(tx, patch.kanoRequestId, effectiveProjectId);
     }
     if (patch.responsibleId !== undefined) {
       await assertResponsible(tx, patch.responsibleId, cur.responsibleId);
@@ -418,8 +421,15 @@ export async function updateKanoSpec(
       sprintKey: patch.sprintKey,
       targetDate: patch.targetDate,
     });
+    const nextParentId =
+      patch.kanoRequestId !== undefined
+        ? patch.kanoRequestId
+        : projectChanged
+          ? null
+          : undefined;
     const set: Record<string, unknown> = {
-      ...(patch.kanoRequestId !== undefined ? { kanoRequestId: patch.kanoRequestId } : {}),
+      ...(projectChanged ? { projectId: effectiveProjectId } : {}),
+      ...(nextParentId !== undefined ? { kanoRequestId: nextParentId } : {}),
       ...(patch.label !== undefined ? { label: patch.label } : {}),
       ...(patch.responsibleId !== undefined ? { responsibleId: patch.responsibleId } : {}),
       ...(sprintCols ?? {}),

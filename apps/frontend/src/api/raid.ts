@@ -61,7 +61,7 @@ export const useUpdateMitigatingAction = () =>
   useAdminMutation(
     (v: { actionId: string; patch: UpdateRaidMitigatingActionInput }) =>
       api.patch<RaidMitigatingActionDto>(`/raid/mitigating-actions/${v.actionId}`, v.patch),
-    WORK_ITEM_KEYS,
+    [...WORK_ITEM_KEYS, "admin-log"],
   );
 export const useToggleMitigatingAction = () =>
   useAdminMutation(

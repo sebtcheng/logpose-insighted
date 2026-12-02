@@ -17,10 +17,11 @@ import {
   raidMitigatingActions,
   usmStepFeatures,
 } from "../db/schema";
-import { notFound, unprocessable } from "../errors";
+import { conflict, notFound, unprocessable } from "../errors";
 import type { Actor } from "../permissions";
 import * as activityService from "./activityService";
 import { approvalRequired } from "./approvalGate";
+import { nextSeq } from "./seq";
 import { sprintColumnsOrUndefined } from "./sprintWrite";
 import { assertResponsibleUsers } from "./storyActionStepService";
 import { loadWorkItems } from "./workItemService";
@@ -70,6 +71,16 @@ function guardCompletion(current: string, patch: AdminLogItemPatch, wasCompleted
   if (!isPmApproved(patch.pmApproval ?? current)) throw approvalRequired();
 }
 
+async function assertProjectOpen(tx: Tx, projectId: string): Promise<void> {
+  const [p] = await tx
+    .select({ archivedAt: projects.archivedAt })
+    .from(projects)
+    .where(eq(projects.id, projectId))
+    .limit(1);
+  if (!p) throw notFound("Project");
+  if (p.archivedAt) throw conflict("This project is archived and read-only");
+}
+
 async function updateOne(
   tx: Tx,
   actor: Actor,
@@ -82,15 +93,26 @@ async function updateOne(
     targetDate: patch.targetDate,
   });
   if (patch.assigneeId) await assertResponsibleUsers(tx, [patch.assigneeId]);
+  if (patch.projectId !== undefined) await assertProjectOpen(tx, patch.projectId);
   const done = patch.isCompleted;
 
   if (module === "project") {
     const [cur] = await tx.select().from(activities).where(eq(activities.id, id)).for("update");
     if (!cur) throw notFound("Task");
     guardCompletion(cur.pmApproval, patch, cur.status === "done");
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
     await tx
       .update(activities)
       .set({
+        ...(projectChanged
+          ? {
+              projectId: patch.projectId,
+              subprojectId: null,
+              sprintId: null,
+              releaseId: null,
+              userStoryId: null,
+            }
+          : {}),
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.assigneeId === undefined ? {} : { assigneeId: patch.assigneeId }),
         ...(sprint ? { dueDate: sprint.targetDate } : {}),
@@ -112,9 +134,11 @@ async function updateOne(
       .for("update");
     if (!cur) throw notFound("Task");
     guardCompletion(cur.pmApproval, patch, cur.isCompleted);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
     await tx
       .update(usmStepFeatures)
       .set({
+        ...(projectChanged ? { projectId: patch.projectId, stepId: null } : {}),
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.assigneeId === undefined ? {} : { responsibleId: patch.assigneeId }),
         ...(sprint ?? {}),
@@ -131,9 +155,17 @@ async function updateOne(
     const [cur] = await tx.select().from(ostSolutions).where(eq(ostSolutions.id, id)).for("update");
     if (!cur) throw notFound("Task");
     guardCompletion(cur.pmApproval, patch, cur.validationStatus === "validated");
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
     await tx
       .update(ostSolutions)
       .set({
+        ...(projectChanged
+          ? {
+              projectId: patch.projectId,
+              seq: await nextSeq(tx, patch.projectId!, "ost"),
+              opportunityId: null,
+            }
+          : {}),
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.assigneeId === undefined ? {} : { ownerId: patch.assigneeId }),
         ...(sprint ?? {}),
@@ -154,9 +186,11 @@ async function updateOne(
       .for("update");
     if (!cur) throw notFound("Task");
     guardCompletion(cur.pmApproval, patch, cur.isCompleted);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
     await tx
       .update(kanoRequestSpecs)
       .set({
+        ...(projectChanged ? { projectId: patch.projectId, kanoRequestId: null } : {}),
         ...(patch.title === undefined ? {} : { label: patch.title }),
         ...(patch.assigneeId === undefined ? {} : { responsibleId: patch.assigneeId }),
         ...(sprint ?? {}),
@@ -179,9 +213,11 @@ async function updateOne(
     .for("update");
   if (!cur) throw notFound("Task");
   guardCompletion(cur.pmApproval, patch, cur.isCompleted);
+  const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
   await tx
     .update(raidMitigatingActions)
     .set({
+      ...(projectChanged ? { projectId: patch.projectId, raidItemId: null } : {}),
       ...(patch.title === undefined ? {} : { description: patch.title }),
       ...(patch.assigneeId === undefined ? {} : { responsibleId: patch.assigneeId }),
       ...(sprint ?? {}),

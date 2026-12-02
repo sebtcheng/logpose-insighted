@@ -25,6 +25,7 @@ export type AdminLogResponse = { projects: AdminLogProjectGroup[]; today: string
 /** Full-detail edit of any task. `isCompleted: true` is only accepted once the item is (or becomes) APPROVED. */
 export const adminLogItemPatchSchema = z
   .object({
+    projectId: id,
     title: z.string().trim().min(1).max(300),
     assigneeId: id.nullable(),
     sprintKey: sprintKeySchema.nullable(),

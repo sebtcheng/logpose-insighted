@@ -23,6 +23,7 @@ import {
 import {
   useCreateRaid,
   useDeleteMitigatingAction,
+  useProjects,
   useUpdateMitigatingAction,
   useUsers,
 } from "../api/hooks";
@@ -63,10 +64,12 @@ function RaidActionDetailModal({
   onClose: () => void;
 }) {
   const { action, projectName } = row;
+  const projects = useProjects();
   const users = useUsers();
   const updateAction = useUpdateMitigatingAction();
-  const createRaid = useCreateRaid(action.projectId);
 
+  const [projectId, setProjectId] = useState(action.projectId);
+  const createRaid = useCreateRaid(projectId);
   const [description, setDescription] = useState(action.description);
   const [responsibleId, setResponsibleId] = useState<string | null>(action.responsibleId);
   const [sprintKey, setSprintKey] = useState(sprintDraftValue(action.sprintKey, action.targetDate));
@@ -79,12 +82,22 @@ function RaidActionDetailModal({
   const [newImpact, setNewImpact] = useState("2");
   const [newLikelihood, setNewLikelihood] = useState<string | null>(null);
 
+  const projectOptions = useMemo(() => {
+    const list = (projects.data ?? [])
+      .filter((p) => !p.archivedAt || p.id === projectId)
+      .map((p) => ({ value: p.id, label: p.name }));
+    if (!list.some((p) => p.value === projectId)) {
+      list.unshift({ value: projectId, label: projectName || projectId });
+    }
+    return list;
+  }, [projects.data, projectId, projectName]);
+
   const raidOptions = useMemo(
     () =>
       items
-        .filter((r) => r.projectId === action.projectId)
+        .filter((r) => r.projectId === projectId)
         .map((r) => ({ value: r.id, label: raidTagLabel(r) })),
-    [items, action.projectId],
+    [items, projectId],
   );
   const staffOptions = useMemo(
     () =>
@@ -106,6 +119,7 @@ function RaidActionDetailModal({
         {
           actionId: action.id,
           patch: {
+            ...(projectId !== action.projectId ? { projectId } : {}),
             description: trimmed,
             raidItemId: targetRaidId,
             responsibleId: responsibleId || null,
@@ -142,9 +156,19 @@ function RaidActionDetailModal({
     <SideModal opened onClose={onClose} title="Mitigating action details" size="lg">
       <form onSubmit={handleSave}>
         <Stack>
-          <Text size="xs" c="dimmed">
-            Project: <b>{projectName}</b>
-          </Text>
+          <Select
+            label="Project"
+            allowDeselect={false}
+            searchable
+            disabled={!editable}
+            data={projectOptions}
+            value={projectId}
+            onChange={(nextProj) => {
+              if (!nextProj || nextProj === projectId) return;
+              setProjectId(nextProj);
+              setRaidItemId(null);
+            }}
+          />
           <TextInput
             label="Mitigating action"
             required

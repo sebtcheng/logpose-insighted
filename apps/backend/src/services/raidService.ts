@@ -424,8 +424,11 @@ export async function updateMitigatingAction(
       throw notFound("Mitigating action");
     }
     await assertWritable(tx, cur.projectId);
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== cur.projectId;
+    const effectiveProjectId = projectChanged ? patch.projectId! : cur.projectId;
+    if (projectChanged) await assertWritable(tx, effectiveProjectId);
     if (patch.raidItemId !== undefined && patch.raidItemId !== null) {
-      await assertRaidParentInProject(tx, patch.raidItemId, cur.projectId);
+      await assertRaidParentInProject(tx, patch.raidItemId, effectiveProjectId);
     }
     if (patch.responsibleId !== undefined && patch.responsibleId !== null) {
       await assertUserExists(tx, patch.responsibleId);
@@ -440,8 +443,11 @@ export async function updateMitigatingAction(
       sprintKey: patch.sprintKey,
       targetDate: patch.targetDate,
     });
+    const nextParentId =
+      patch.raidItemId !== undefined ? patch.raidItemId : projectChanged ? null : undefined;
     const set: Record<string, unknown> = {
-      ...(patch.raidItemId !== undefined ? { raidItemId: patch.raidItemId } : {}),
+      ...(projectChanged ? { projectId: effectiveProjectId } : {}),
+      ...(nextParentId !== undefined ? { raidItemId: nextParentId } : {}),
       ...(patch.description !== undefined ? { description: patch.description } : {}),
       ...(patch.responsibleId !== undefined ? { responsibleId: patch.responsibleId } : {}),
       ...(sprintCols ?? {}),
