@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Badge, Button, Divider, Group, Modal, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, Divider, Group, Modal, Stack, Text } from "@mantine/core";
 import { SOURCE_MODULE_LABELS, type ScheduleStatus, type WorkItem } from "@myapp/shared";
 import { useToggleWorkItem } from "../api/hooks";
 import { useAuth, useIsPm } from "../auth";
@@ -30,11 +30,18 @@ export function TaskDetailModal({
   const isPm = useIsPm();
   const toggle = useToggleWorkItem();
   const gov = useGovernedUpdate(item?.id ?? "");
-  const [override, setOverride] = useState<{ id: string; completed: boolean } | null>(null);
+  const [override, setOverride] = useState<{
+    id: string;
+    completed: boolean;
+    base: boolean;
+  } | null>(null);
 
   if (!item) return null;
 
-  const completed = override?.id === item.id ? override.completed : item.isCompleted;
+  const completed =
+    override?.id === item.id && override.base === item.isCompleted
+      ? override.completed
+      : item.isCompleted;
   const sched = SCHEDULE_LABELS[item.scheduleStatus];
   const isProject = item.sourceModule === "project";
   const canEdit = !isProject || isPm || item.assigneeId === user.id;
@@ -43,18 +50,24 @@ export function TaskDetailModal({
   const isPending = toggle.isPending || gov.isPending;
   const disabled = !checkable || !canEdit || isPending || gate.disabled;
 
+  const handleClose = () => {
+    setOverride(null);
+    gov.clear();
+    onClose();
+  };
+
   const handleToggle = () => {
     const next = !completed;
     if (isProject) {
       void gov.run({ status: next ? "done" : "in_progress" }).then((res) => {
-        if (res) setOverride({ id: item.id, completed: next });
+        if (res) setOverride({ id: item.id, completed: next, base: item.isCompleted });
       });
       return;
     }
     toggle.mutate(
       { item, isCompleted: next },
       {
-        onSuccess: () => setOverride({ id: item.id, completed: next }),
+        onSuccess: () => setOverride({ id: item.id, completed: next, base: item.isCompleted }),
         onError: (err) => toast.error(err.message),
       },
     );
@@ -63,7 +76,7 @@ export function TaskDetailModal({
   return (
     <Modal
       opened={!!item}
-      onClose={onClose}
+      onClose={handleClose}
       title={item.title}
       size="md"
       centered
@@ -141,10 +154,17 @@ export function TaskDetailModal({
           </Group>
         </Stack>
 
+        {gov.dodMissing ? (
+          <Alert color="sun" title="Definition of Done is incomplete" role="alert">
+            Tick these items on the activity checklist before marking this task completed:{" "}
+            {gov.dodMissing.join(", ")}
+          </Alert>
+        ) : null}
+
         <Divider />
 
         <Group justify="flex-end" gap="xs">
-          <Button variant="default" onClick={onClose}>
+          <Button variant="default" onClick={handleClose}>
             Close
           </Button>
           <Button

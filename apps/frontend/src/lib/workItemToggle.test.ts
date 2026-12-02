@@ -37,6 +37,10 @@ describe("workItemToggleRequest", () => {
       path: "/kano/p1/specs/i1",
       body: { isCompleted: false },
     });
+    expect(workItemToggleRequest(item({ sourceModule: "kano", parentId: null }), true)).toEqual({
+      path: "/kano/specs/i1",
+      body: { isCompleted: true },
+    });
     expect(workItemToggleRequest(item({ sourceModule: "raid" }), true)).toEqual({
       path: "/raid/p1/mitigating-actions/i1",
       body: { isCompleted: true },
@@ -46,11 +50,13 @@ describe("workItemToggleRequest", () => {
       body: { isCompleted: true },
     });
   });
-  it("has no request for a Kano request or RAID item without steps, or a Kano spec missing a parent", () => {
+  it("has no request for a Kano request or RAID item without steps, and supports untagged steps", () => {
     expect(
       workItemToggleRequest(item({ sourceModule: "kano", itemKind: "activity" }), true),
     ).toBeNull();
-    expect(workItemToggleRequest(item({ sourceModule: "kano", parentId: null }), true)).toBeNull();
+    expect(isCheckable(item({ sourceModule: "kano", itemKind: "step", parentId: null }))).toBe(
+      true,
+    );
     expect(isCheckable(item({ sourceModule: "raid", itemKind: "step", parentId: null }))).toBe(
       true,
     );
