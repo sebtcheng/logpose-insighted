@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   formatSprintLabel,
+  isWithinWorkloadSprintWindow,
   listSprintOptions,
   manilaToday,
   resolveSprintWrite,
@@ -90,5 +91,17 @@ describe("sprint utility", () => {
     });
     expect(resolveSprintWrite({})).toBeUndefined();
     expect(resolveSprintWrite({ sprintKey: "2026-S99" })).toHaveProperty("error");
+  });
+
+  it("filters Workload sprint window to backlog, current sprint, and next sprint only", () => {
+    const today = "2026-11-18"; // Sprint 47: Nov 16–22; Next Sprint 48: Nov 23–29
+    expect(isWithinWorkloadSprintWindow({ sprintKey: null, dueDate: null }, today)).toBe(true);
+    expect(isWithinWorkloadSprintWindow({ sprintKey: "2026-S45", dueDate: "2026-11-08" }, today)).toBe(true);
+    expect(isWithinWorkloadSprintWindow({ sprintKey: "2026-S47", dueDate: "2026-11-22" }, today)).toBe(true);
+    expect(isWithinWorkloadSprintWindow({ sprintKey: "2026-S48", dueDate: "2026-11-29" }, today)).toBe(true);
+    expect(isWithinWorkloadSprintWindow({ dueDate: "2026-11-25" }, today)).toBe(true);
+    // Future sprints beyond next sprint (S49, S50) are excluded
+    expect(isWithinWorkloadSprintWindow({ sprintKey: "2026-S49", dueDate: "2026-12-06" }, today)).toBe(false);
+    expect(isWithinWorkloadSprintWindow({ dueDate: "2026-12-10" }, today)).toBe(false);
   });
 });

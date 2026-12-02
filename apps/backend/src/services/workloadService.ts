@@ -1,6 +1,12 @@
 import { and, asc, eq, ne } from "drizzle-orm";
 import { sql, type SQL } from "drizzle-orm";
-import { resolveStoredSprint, type WorkloadResponse, type WorkloadRow, type WorkloadSprintMetrics } from "@myapp/shared";
+import {
+  isWithinWorkloadSprintWindow,
+  resolveStoredSprint,
+  type WorkloadResponse,
+  type WorkloadRow,
+  type WorkloadSprintMetrics,
+} from "@myapp/shared";
 import { db } from "../db/client";
 import { activities, subprojects } from "../db/schema";
 import { env } from "../env";
@@ -40,7 +46,9 @@ export function workloadSql(scope: ProjectScope = null): SQL {
 export async function getWorkload(
   opts: { now?: Date; scope?: ProjectScope } = {},
 ): Promise<WorkloadResponse> {
-  const r = homeRanges(localDate(opts.now ?? new Date(), env.APP_TIMEZONE));
+  const now = opts.now ?? new Date();
+  const today = localDate(now, env.APP_TIMEZONE);
+  const r = homeRanges(today);
   const res = await db.execute<Row>(workloadSql(opts.scope ?? null));
   const people = res.rows.map((x) => ({
     id: x.user_id,
@@ -48,11 +56,12 @@ export async function getWorkload(
     owned: Number(x.owned_projects),
     member: Number(x.member_projects),
   }));
-  // Counts cover every visible project and module, exactly like Home, so the two reconcile.
-  const loaded = await loadWorkItems({}, opts.scope ?? null, opts.now ?? new Date(), {
+  // Counts cover every visible project and module within the Workload sprint window (backlog, current sprint, next sprint).
+  const loaded = await loadWorkItems({}, opts.scope ?? null, now, {
     onlyApproved: true,
   });
-  const members = memberRollups(loaded.items, people).map((m) => ({
+  const workloadItems = loaded.items.filter((i) => isWithinWorkloadSprintWindow(i, today));
+  const members = memberRollups(workloadItems, people).map((m) => ({
     ...m,
     items: m.items.slice(0, 300),
   }));
@@ -64,7 +73,7 @@ export async function getWorkload(
     let upcomingSprintsTotal = 0;
     let completedTasksTotal = 0;
 
-    for (const i of loaded.items) {
+    for (const i of workloadItems) {
       if (i.assigneeId !== userId) continue;
       if (i.isCompleted) completedTasksTotal += 1;
       const sprintEnd = resolveStoredSprint(i.sprintKey, i.dueDate)?.endDate ?? i.dueDate;
@@ -92,7 +101,7 @@ export async function getWorkload(
     fullName: p.fullName,
     ownedProjectsCount: p.owned,
     teamMemberProjectsCount: p.member,
-    dueThisWeek: loaded.items.filter(
+    dueThisWeek: workloadItems.filter(
       (i) =>
         i.assigneeId === p.id &&
         !i.isCompleted &&
@@ -136,11 +145,13 @@ export async function getPersonItems(userId: string, scope: ProjectScope = null)
     )
     .orderBy(asc(subprojects.code), asc(activities.dueDate), asc(activities.id))
     .limit(500);
+  const today = localDate(new Date(), env.APP_TIMEZONE);
   const groups = new Map<
     string,
     { subprojectId: string | null; code: string | null; name: string | null; items: typeof rows }
   >();
   for (const row of rows) {
+    if (!isWithinWorkloadSprintWindow({ dueDate: row.dueDate }, today)) continue;
     const key = row.subprojectId ?? "none";
     const group = groups.get(key) ?? {
       subprojectId: row.subprojectId,
