@@ -119,7 +119,7 @@ async function mount(path = "/usm?project=p1") {
         createElement(
           QueryClientProvider,
           { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
-          createElement(MantineProvider, null, createElement(StoryMapPage)),
+          createElement(MantineProvider, { env: "test" }, createElement(StoryMapPage)),
         ),
       ),
     );
