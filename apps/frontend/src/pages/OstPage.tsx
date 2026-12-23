@@ -346,11 +346,9 @@ export function OutcomeCard({ outcome, ctx }: { outcome: OutcomeDto; ctx: OstCtx
 
 function QuickOstSolutionBar({
   projectId,
-  tree,
   disabled,
 }: {
   projectId: string | undefined;
-  tree: OstCtx["tree"] | undefined;
   disabled: boolean;
 }) {
   const projects = useProjects();
@@ -358,7 +356,6 @@ function QuickOstSolutionBar({
   const createProjectSol = useCreateProjectSolution();
   const [title, setTitle] = useState("");
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
-  const [opportunityId, setOpportunityId] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [sprintKey, setSprintKey] = useState("");
 
@@ -377,38 +374,32 @@ function QuickOstSolutionBar({
     projectOptions[0]?.value ??
     null;
 
-  const tagGroups = useMemo(
-    () => (tree && activeProjectId ? ostOpportunityTagGroups(tree, activeProjectId) : []),
-    [tree, activeProjectId],
-  );
   const staffOptions = useMemo(
     () =>
       (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
     [users.data],
   );
+  // A remembered person who has since been deactivated is not submitted.
+  const activeOwnerId = staffOptions.some((o) => o.value === ownerId) ? ownerId : null;
 
   if (disabled || !activeProjectId) return null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = title.trim();
-    if (!trimmed) return;
+    if (!trimmed || createProjectSol.isPending) return;
     createProjectSol.mutate(
       {
         projectId: activeProjectId,
         input: {
           title: trimmed,
-          opportunityId: opportunityId || null,
-          ownerId: ownerId || null,
+          ownerId: activeOwnerId,
           sprintKey: sprintKey || null,
         },
       },
       {
         onSuccess: () => {
           setTitle("");
-          setOpportunityId(null);
-          setOwnerId(null);
-          setSprintKey("");
         },
         onError: (err) => toast.error(err.message),
       },
@@ -435,20 +426,7 @@ function QuickOstSolutionBar({
             w={180}
             data={projectOptions}
             value={activeProjectId}
-            onChange={(nextPid) => {
-              setPickedProjectId(nextPid);
-              setOpportunityId(null);
-            }}
-          />
-          <Select
-            aria-label="Tag requirement (optional)"
-            placeholder="Tag requirement (optional)"
-            clearable
-            searchable
-            w={210}
-            data={tagGroups}
-            value={opportunityId}
-            onChange={setOpportunityId}
+            onChange={setPickedProjectId}
           />
           <Select
             aria-label="Owner (optional)"
@@ -457,7 +435,7 @@ function QuickOstSolutionBar({
             searchable
             w={165}
             data={staffOptions}
-            value={ownerId}
+            value={activeOwnerId}
             onChange={setOwnerId}
           />
           <SprintSelect
@@ -617,7 +595,6 @@ export function OstPage() {
       <QuickOstSolutionBar
         key={isAll ? "all" : (project?.id ?? "none")}
         projectId={project?.id}
-        tree={query.data}
         disabled={readOnly}
       />
       <QueryState

@@ -1,6 +1,11 @@
 import { useMemo } from "react";
 import { Select } from "@mantine/core";
-import { formatRefSprintLabel, manilaToday, resolveStoredSprint } from "@myapp/shared";
+import {
+  formatRefSprintLabel,
+  manilaToday,
+  resolveStoredSprint,
+  sprintFromKey,
+} from "@myapp/shared";
 import { useRefSprints } from "../api/lookups";
 
 /** Draft value for a stored row: its sprint key, or the sprint containing a legacy date; "" when unassigned. */
@@ -39,13 +44,22 @@ export function SprintSelect({
   const { data: sprints } = useRefSprints();
   const data = useMemo(() => {
     const options = (sprints ?? [])
-      .filter((s) => s.deadline >= TODAY)
+      // Past sprints cannot be picked, but the one already assigned still has to be shown.
+      .filter((s) => s.deadline >= TODAY || s.sprintKey === value)
       .map((s) => ({
         value: s.sprintKey,
         label: formatRefSprintLabel(s),
       }));
+    const kept = value && !options.some((o) => o.value === value) ? sprintFromKey(value) : null;
+    if (kept) {
+      options.push({
+        value: kept.key,
+        label: formatRefSprintLabel({ sprintNumber: kept.number, deadline: kept.endDate }),
+      });
+      options.sort((a, b) => a.value.localeCompare(b.value));
+    }
     return options;
-  }, [sprints]);
+  }, [sprints, value]);
   return (
     <Select
       aria-label={ariaLabel}

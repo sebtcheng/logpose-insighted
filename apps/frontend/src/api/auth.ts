@@ -54,8 +54,7 @@ function useSimulationSwitch<V>(call: (v: V) => Promise<unknown>) {
 
 export const useStartSimulation = () =>
   useSimulationSwitch((userId: string) => api.post("/auth/simulation", { userId }));
-export const useExitSimulation = () =>
-  useSimulationSwitch(() => api.post("/auth/simulation/exit"));
+export const useExitSimulation = () => useSimulationSwitch(() => api.post("/auth/simulation/exit"));
 
 export function useLogout() {
   const qc = useQueryClient();

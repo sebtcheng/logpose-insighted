@@ -404,8 +404,7 @@ export async function update(
     if (!canEditActivityFields(ctx.actor, current.assigneeId, changedFields)) {
       throw forbidden("You can only update status, progress and blockers on your own activities");
     }
-    const projectChanged =
-      patch.projectId !== undefined && patch.projectId !== current.projectId;
+    const projectChanged = patch.projectId !== undefined && patch.projectId !== current.projectId;
     const effectiveProjectId = projectChanged ? patch.projectId! : current.projectId;
     if (projectChanged) {
       // Ensure the source project is writable too if needed, and validate target project + scoped links.

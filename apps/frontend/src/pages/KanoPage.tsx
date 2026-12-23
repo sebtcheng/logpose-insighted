@@ -265,11 +265,9 @@ export function EditModal({
 
 function QuickKanoSpecBar({
   projectId,
-  requests,
   disabled,
 }: {
   projectId: string | undefined;
-  requests: KanoDto[];
   disabled: boolean;
 }) {
   const projects = useProjects();
@@ -277,7 +275,6 @@ function QuickKanoSpecBar({
   const createSpec = useCreateKanoSpec();
   const [label, setLabel] = useState("");
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
-  const [kanoRequestId, setKanoRequestId] = useState<string | null>(null);
   const [responsibleId, setResponsibleId] = useState<string | null>(null);
   const [sprintKey, setSprintKey] = useState("");
 
@@ -296,43 +293,34 @@ function QuickKanoSpecBar({
     projectOptions[0]?.value ??
     null;
 
-  const tagOptions = useMemo(
-    () =>
-      activeProjectId
-        ? requests
-            .filter((r) => r.projectId === activeProjectId)
-            .map((r) => ({ value: r.id, label: kanoTagLabel(r) }))
-        : [],
-    [requests, activeProjectId],
-  );
   const staffOptions = useMemo(
     () =>
       (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
     [users.data],
   );
+  // A remembered person who has since been deactivated is not submitted.
+  const activeResponsibleId = staffOptions.some((o) => o.value === responsibleId)
+    ? responsibleId
+    : null;
 
   if (disabled || !activeProjectId) return null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = label.trim();
-    if (!trimmed) return;
+    if (!trimmed || createSpec.isPending) return;
     createSpec.mutate(
       {
         projectId: activeProjectId,
         input: {
           label: trimmed,
-          kanoRequestId: kanoRequestId || null,
-          responsibleId: responsibleId || null,
+          responsibleId: activeResponsibleId,
           sprintKey: sprintKey || null,
         },
       },
       {
         onSuccess: () => {
           setLabel("");
-          setKanoRequestId(null);
-          setResponsibleId(null);
-          setSprintKey("");
         },
         onError: (err) => toast.error(err.message),
       },
@@ -359,20 +347,7 @@ function QuickKanoSpecBar({
             w={180}
             data={projectOptions}
             value={activeProjectId}
-            onChange={(nextPid) => {
-              setPickedProjectId(nextPid);
-              setKanoRequestId(null);
-            }}
-          />
-          <Select
-            aria-label="Tag request (optional)"
-            placeholder="Tag request (optional)"
-            clearable
-            searchable
-            w={210}
-            data={tagOptions}
-            value={kanoRequestId}
-            onChange={setKanoRequestId}
+            onChange={setPickedProjectId}
           />
           <Select
             aria-label="Responsible (optional)"
@@ -381,7 +356,7 @@ function QuickKanoSpecBar({
             searchable
             w={165}
             data={staffOptions}
-            value={responsibleId}
+            value={activeResponsibleId}
             onChange={setResponsibleId}
           />
           <SprintSelect
@@ -573,7 +548,6 @@ export function KanoPage() {
       <QuickKanoSpecBar
         key={isAll ? "all" : (project?.id ?? "none")}
         projectId={project?.id}
-        requests={query.data?.items ?? []}
         disabled={readOnly}
       />
       <QueryState

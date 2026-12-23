@@ -78,6 +78,11 @@ describe("SprintSelect", () => {
     expect(onChange).toHaveBeenCalledWith(expect.stringMatching(/^\d{4}-S\d{2}$/));
   });
 
+  it("keeps showing a past sprint that is already assigned", () => {
+    const { input } = mount("2025-S10");
+    expect(input.value).toMatch(/^Sprint 10 — Ends Sun, .*2025$/);
+  });
+
   it("is not clearable where a deadline is required", () => {
     const { el } = mount("2026-S10", vi.fn(), false);
     expect(

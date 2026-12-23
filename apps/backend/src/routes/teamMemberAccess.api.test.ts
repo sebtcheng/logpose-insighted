@@ -1,5 +1,5 @@
 import request from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type {
   OstTreeDto,
   UsmFeatureDto,
@@ -9,6 +9,18 @@ import type {
 } from "@myapp/shared";
 import { createApp } from "../app";
 import { createFixture, type Fixture } from "../test/helpers";
+
+// These cases tag late-2026 sprints, and past sprints cannot be selected. Pin the clock so they stay in the future.
+beforeAll(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-11-20T04:00:00Z"),
+    shouldAdvanceTime: true,
+  });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 type Agent = ReturnType<typeof request.agent>;
 const json = <T>(res: { body: unknown }): T => res.body as T;
@@ -69,14 +81,12 @@ describe("Team member: User Story Mapping add and edit", () => {
       (await member.patch(`${BASE}/steps/${step.id}`).send({ title: "Renamed step" })).status,
     ).toBe(200);
     const second = json<UsmStepDto>(
-      await member
-        .post(`${BASE}/steps`)
-        .send({
-          projectId: f.project.id,
-          personaId: persona.id,
-          title: "Inserted",
-          insertAtIndex: 0,
-        }),
+      await member.post(`${BASE}/steps`).send({
+        projectId: f.project.id,
+        personaId: persona.id,
+        title: "Inserted",
+        insertAtIndex: 0,
+      }),
     );
     expect(
       (
@@ -110,10 +120,11 @@ describe("Team member: User Story Mapping add and edit", () => {
     expect(json<{ error: { code: string } }>(done).error.code).toBe("pm_approval_required");
   });
 
-  it("still cannot delete, and cannot reach another project", async () => {
-    expect((await member.delete(`${BASE}/features/${feature.id}`)).status).toBe(403);
-    expect((await member.delete(`${BASE}/steps/${step.id}`)).status).toBe(403);
+  it("deletes features but not personas, and cannot reach another project", async () => {
+    // Members may delete empty steps; this one still has a feature, so it is refused as a conflict.
+    expect((await member.delete(`${BASE}/steps/${step.id}`)).status).toBe(409);
     expect((await member.delete(`${BASE}/personas/${persona.id}`)).status).toBe(403);
+    expect((await member.delete(`${BASE}/features/${feature.id}`)).status).toBe(204);
     const other = await member
       .post(`${BASE}/personas`)
       .send({ projectId: f.otherProject.id, name: "Sneaky" });
@@ -163,7 +174,7 @@ describe("Team member: OST add and edit", () => {
     expect(sols.map((s) => s.pmApproval)).toEqual(["PENDING", "PENDING"]);
   });
 
-  it("cannot complete a PENDING solution, delete or convert", async () => {
+  it("deletes, but cannot complete a PENDING solution or convert", async () => {
     expect(
       (await member.patch(`/api/ost/solutions/${solId}`).send({ validationStatus: "validated" }))
         .status,
@@ -173,9 +184,39 @@ describe("Team member: OST add and edit", () => {
       solutions: [{ title: "Done already", completed: true }],
     });
     expect(created.status).toBe(403);
-    expect((await member.delete(`/api/ost/solutions/${solId}`)).status).toBe(403);
-    expect((await member.delete(`/api/ost/outcomes/${outcomeId}`)).status).toBe(403);
     expect((await member.post(`/api/ost/solutions/${solId}/convert`).send({})).status).toBe(403);
+    expect((await member.delete(`/api/ost/solutions/${solId}`)).status).toBe(204);
+    expect((await member.delete(`/api/ost/opportunities/${oppId}`)).status).toBe(204);
+    expect((await member.delete(`/api/ost/outcomes/${outcomeId}`)).status).toBe(204);
+  });
+
+  it("cannot delete records in a project they are not on", async () => {
+    const base = `/api/projects/${f.otherProject.id}`;
+    const raid = json<{ id: string; mitigatingActions: Array<{ id: string }> }>(
+      await pm.post(`${base}/raid`).send({
+        itemType: "risk",
+        description: "Not yours",
+        impact: 2,
+        mitigatingActions: [{ description: "a1", sprintKey: "2026-S50", responsibleId: f.m1.id }],
+      }),
+    );
+    const kano = json<{ id: string; specs: Array<{ id: string }> }>(
+      await pm
+        .post(`${base}/kano`)
+        .send({ revisionRequest: "Not yours", specs: [{ label: "s1" }] }),
+    );
+    const outcome = json<{ id: string }>(
+      await pm.post(`${base}/ost/outcomes`).send({ title: "Not yours" }),
+    );
+    for (const url of [
+      `/api/raid/mitigating-actions/${raid.mitigatingActions[0]!.id}`,
+      `/api/raid/${raid.id}`,
+      `/api/kano/specs/${kano.specs[0]!.id}`,
+      `/api/kano/${kano.id}`,
+      `/api/ost/outcomes/${outcome.id}`,
+    ]) {
+      expect((await member.delete(url)).status, url).toBe(404);
+    }
   });
 
   it("cannot create under another project", async () => {

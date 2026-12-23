@@ -36,10 +36,7 @@
           "Actual Total Time": 0.015,
           "Actual Rows": 0,
           "Actual Loops": 1,
-          "Sort Key": [
-            "activities.due_date",
-            "activities.id"
-          ],
+          "Sort Key": ["activities.due_date", "activities.id"],
           "Sort Method": "quicksort",
           "Sort Space Used": 25,
           "Sort Space Type": "Memory",

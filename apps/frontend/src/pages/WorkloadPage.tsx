@@ -18,7 +18,12 @@ import {
   type WorkItem,
   type WorkloadSprintMetrics,
 } from "@myapp/shared";
-import { ColumnHeader, compareNullable, toggleSortConfig, type SortConfig } from "../components/ColumnHeader";
+import {
+  ColumnHeader,
+  compareNullable,
+  toggleSortConfig,
+  type SortConfig,
+} from "../components/ColumnHeader";
 import { PaginationBar, paginateItems } from "../components/PaginationBar";
 import { WorkItemsTable } from "../components/WorkItems";
 import { useProjects, useWorkload } from "../api/hooks";
@@ -153,8 +158,7 @@ export function WorkloadPage() {
   const [numFilters, setNumFilters] = useState<Partial<Record<WorkloadNumKey, string[]>>>({});
 
   const hasFilters =
-    Boolean(personFilter.trim()) ||
-    Object.values(numFilters).some((v) => v && v.length > 0);
+    Boolean(personFilter.trim()) || Object.values(numFilters).some((v) => v && v.length > 0);
   const clearAllFilters = () => {
     setPersonFilter("");
     setNumFilters({});
@@ -181,10 +185,7 @@ export function WorkloadPage() {
         {(data) => {
           const byUser = new Map(data.members.map((m) => [m.userId, m]));
           const unassigned = byUser.get(null);
-          const getNum = (
-            r: (typeof data.items)[number],
-            key: WorkloadNumKey,
-          ): number => {
+          const getNum = (r: (typeof data.items)[number], key: WorkloadNumKey): number => {
             switch (key) {
               case "owner":
                 return r.ownedProjectsCount ?? 0;
@@ -285,9 +286,7 @@ export function WorkloadPage() {
                           >
                             <Checkbox.Group
                               value={selected}
-                              onChange={(v) =>
-                                setNumFilters((prev) => ({ ...prev, [col.key]: v }))
-                              }
+                              onChange={(v) => setNumFilters((prev) => ({ ...prev, [col.key]: v }))}
                             >
                               <Stack gap={4}>
                                 {opts.map((opt) => (
@@ -302,105 +301,98 @@ export function WorkloadPage() {
                   </Table.Thead>
                   <Table.Tbody>
                     {sorted.map((r) => (
-                    <Fragment key={r.userId}>
-                      <Table.Tr
-                        onClick={() => toggle(r.userId)}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <Table.Td>
-                          <UnstyledButton
-                            aria-expanded={expanded === r.userId}
-                            fw={600}
+                      <Fragment key={r.userId}>
+                        <Table.Tr onClick={() => toggle(r.userId)} style={{ cursor: "pointer" }}>
+                          <Table.Td>
+                            <UnstyledButton aria-expanded={expanded === r.userId} fw={600}>
+                              {expanded === r.userId ? "▾ " : "▸ "}
+                              {r.fullName}
+                            </UnstyledButton>
+                          </Table.Td>
+                          <Table.Td data-col="owner" ta="center">
+                            <Text size="md" fw={700} style={NUM_STYLE}>
+                              {r.ownedProjectsCount ?? 0}
+                            </Text>
+                          </Table.Td>
+                          <Table.Td data-col="team-member" ta="center">
+                            <Text size="md" fw={700} style={NUM_STYLE}>
+                              {r.teamMemberProjectsCount ?? 0}
+                            </Text>
+                          </Table.Td>
+                          <SprintMetricCells m={r} />
+                        </Table.Tr>
+                        <Table.Tr key={`${r.userId}-items`}>
+                          <Table.Td
+                            colSpan={7}
+                            p={0}
+                            style={{ borderBottom: expanded === r.userId ? undefined : "none" }}
                           >
-                            {expanded === r.userId ? "▾ " : "▸ "}
-                            {r.fullName}
-                          </UnstyledButton>
-                        </Table.Td>
-                        <Table.Td data-col="owner" ta="center">
-                          <Text size="md" fw={700} style={NUM_STYLE}>
-                            {r.ownedProjectsCount ?? 0}
-                          </Text>
-                        </Table.Td>
-                        <Table.Td data-col="team-member" ta="center">
-                          <Text size="md" fw={700} style={NUM_STYLE}>
-                            {r.teamMemberProjectsCount ?? 0}
-                          </Text>
-                        </Table.Td>
-                        <SprintMetricCells m={r} />
-                      </Table.Tr>
-                      <Table.Tr key={`${r.userId}-items`}>
-                        <Table.Td
-                          colSpan={7}
-                          p={0}
-                          style={{ borderBottom: expanded === r.userId ? undefined : "none" }}
+                            <Collapse in={expanded === r.userId}>
+                              {expanded === r.userId ? (
+                                <WorkList
+                                  items={sortTasksOngoingFirst(
+                                    (byUser.get(r.userId)?.items ?? []).filter((i) =>
+                                      isWithinWorkloadSprintWindow(i),
+                                    ),
+                                  )}
+                                  projectNames={projectNames}
+                                />
+                              ) : null}
+                            </Collapse>
+                          </Table.Td>
+                        </Table.Tr>
+                      </Fragment>
+                    ))}
+                    {unassigned ? (
+                      <Fragment key="unassigned">
+                        <Table.Tr
+                          onClick={() => toggle("unassigned")}
+                          style={{ cursor: "pointer" }}
                         >
-                          <Collapse in={expanded === r.userId}>
-                            {expanded === r.userId ? (
+                          <Table.Td>
+                            <UnstyledButton aria-expanded={expanded === "unassigned"} fw={600}>
+                              {expanded === "unassigned" ? "▾ " : "▸ "}Unassigned
+                            </UnstyledButton>
+                          </Table.Td>
+                          <Table.Td data-col="owner" ta="center">
+                            <Text size="md" fw={700} c="dimmed" style={NUM_STYLE}>
+                              —
+                            </Text>
+                          </Table.Td>
+                          <Table.Td data-col="team-member" ta="center">
+                            <Text size="md" fw={700} c="dimmed" style={NUM_STYLE}>
+                              —
+                            </Text>
+                          </Table.Td>
+                          <SprintMetricCells
+                            m={
+                              data.unassigned ?? {
+                                currentSprintCompleted: 0,
+                                currentSprintTotal: 0,
+                                sprintBacklog: 0,
+                                upcomingSprintsTotal: 0,
+                                completedTasksTotal: 0,
+                              }
+                            }
+                          />
+                        </Table.Tr>
+                        <Table.Tr>
+                          <Table.Td colSpan={7} p={0} style={{ borderBottom: "none" }}>
+                            <Collapse in={expanded === "unassigned"}>
                               <WorkList
-                                items={sortTasksOngoingFirst(
-                                  (byUser.get(r.userId)?.items ?? []).filter((i) =>
-                                    isWithinWorkloadSprintWindow(i),
-                                  ),
+                                items={unassigned.items.filter((i) =>
+                                  isWithinWorkloadSprintWindow(i),
                                 )}
                                 projectNames={projectNames}
                               />
-                            ) : null}
-                          </Collapse>
-                        </Table.Td>
-                      </Table.Tr>
-                    </Fragment>
-                  ))}
-                  {unassigned ? (
-                    <Fragment key="unassigned">
-                      <Table.Tr
-                        onClick={() => toggle("unassigned")}
-                        style={{ cursor: "pointer" }}
-                      >
-                        <Table.Td>
-                          <UnstyledButton
-                            aria-expanded={expanded === "unassigned"}
-                            fw={600}
-                          >
-                            {expanded === "unassigned" ? "▾ " : "▸ "}Unassigned
-                          </UnstyledButton>
-                        </Table.Td>
-                        <Table.Td data-col="owner" ta="center">
-                          <Text size="md" fw={700} c="dimmed" style={NUM_STYLE}>
-                            —
-                          </Text>
-                        </Table.Td>
-                        <Table.Td data-col="team-member" ta="center">
-                          <Text size="md" fw={700} c="dimmed" style={NUM_STYLE}>
-                            —
-                          </Text>
-                        </Table.Td>
-                        <SprintMetricCells
-                          m={
-                            data.unassigned ?? {
-                              currentSprintCompleted: 0,
-                              currentSprintTotal: 0,
-                              sprintBacklog: 0,
-                              upcomingSprintsTotal: 0,
-                              completedTasksTotal: 0,
-                            }
-                          }
-                        />
-                      </Table.Tr>
-                      <Table.Tr>
-                        <Table.Td colSpan={7} p={0} style={{ borderBottom: "none" }}>
-                          <Collapse in={expanded === "unassigned"}>
-                            <WorkList
-                              items={unassigned.items.filter((i) => isWithinWorkloadSprintWindow(i))}
-                              projectNames={projectNames}
-                            />
-                          </Collapse>
-                        </Table.Td>
-                      </Table.Tr>
-                    </Fragment>
-                  ) : null}
-                </Table.Tbody>
-              </Table>
-            </Table.ScrollContainer>
+                            </Collapse>
+                          </Table.Td>
+                        </Table.Tr>
+                      </Fragment>
+                    ) : null}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
             </>
           );
         }}

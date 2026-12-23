@@ -357,13 +357,14 @@ describe.each(["card", "table"] as const)("OST as a team member in the %s view",
     asPm = true;
   });
 
-  it("can edit and tick but not delete or convert", async () => {
+  it("can edit, tick and (from a card) delete, but not convert", async () => {
     asPm = false;
     const { host } = await mount(view);
     const labels = [...host.querySelectorAll("button")].map((b) => b.textContent?.trim());
     if (view === "card") expect(labels).toContain("Add solution");
     expect(labels).toContain("Edit");
-    expect(labels).not.toContain("Delete");
+    // All roles get Delete on the card view's action bar.
+    expect(labels.includes("Delete")).toBe(view === "card");
     expect(labels).not.toContain("Convert to story");
     expect(boxes(host).every((b) => !b.disabled)).toBe(true);
   });

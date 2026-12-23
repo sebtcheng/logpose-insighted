@@ -128,7 +128,7 @@ modules.patch(
 );
 modules.delete(
   "/raid/mitigating-actions/:actionId",
-  requireAction("raid.manage"),
+  requireAction("raid.edit"),
   asyncHandler(async (req, res) => {
     await raid.deleteMitigatingAction(idParam(req, "actionId"));
     res.status(204).end();
@@ -151,7 +151,7 @@ modules.patch(
 );
 modules.delete(
   "/raid/:id",
-  requireAction("raid.manage"),
+  requireAction("raid.edit"),
   asyncHandler(async (req, res) => {
     await raid.deleteRaid(idParam(req));
     res.status(204).end();
@@ -361,7 +361,7 @@ modules.patch(
 );
 modules.delete(
   "/story-map/features/:id",
-  requireAction("story.manage"),
+  requireAction("usm.edit"),
   asyncHandler(async (req, res) => {
     await usm.deleteFeature(idParam(req));
     res.status(204).end();
@@ -443,7 +443,7 @@ modules.patch(
 );
 modules.delete(
   "/kano/specs/:specId",
-  requireAction("kano.manage"),
+  requireAction("kano.edit"),
   asyncHandler(async (req, res) => {
     await kano.deleteKanoSpec(idParam(req, "specId"));
     res.status(204).end();
@@ -475,7 +475,7 @@ modules.patch(
 );
 modules.delete(
   "/kano/:id",
-  requireAction("kano.manage"),
+  requireAction("kano.edit"),
   asyncHandler(async (req, res) => {
     await kano.deleteKano(idParam(req));
     res.status(204).end();
@@ -536,7 +536,7 @@ modules.patch(
 );
 modules.delete(
   "/ost/outcomes/:id",
-  requireAction("ost.manage"),
+  requireAction("ost.edit"),
   asyncHandler(async (req, res) => {
     await ost.deleteOutcome(idParam(req));
     res.status(204).end();
@@ -572,7 +572,7 @@ modules.patch(
 );
 modules.delete(
   "/ost/opportunities/:id",
-  requireAction("ost.manage"),
+  requireAction("ost.edit"),
   asyncHandler(async (req, res) => {
     await ost.deleteOpportunity(idParam(req));
     res.status(204).end();
@@ -599,7 +599,7 @@ modules.patch(
 );
 modules.delete(
   "/ost/solutions/:id",
-  requireAction("ost.manage"),
+  requireAction("ost.edit"),
   asyncHandler(async (req, res) => {
     await ost.deleteSolution(idParam(req));
     res.status(204).end();

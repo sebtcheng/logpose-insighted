@@ -1,5 +1,14 @@
 import { useState, type ReactNode } from "react";
-import { ActionIcon, Button, Group, Popover, Stack, Table, Text, UnstyledButton } from "@mantine/core";
+import {
+  ActionIcon,
+  Button,
+  Group,
+  Popover,
+  Stack,
+  Table,
+  Text,
+  UnstyledButton,
+} from "@mantine/core";
 
 export type SortConfig<TKey extends string = string> = {
   key: TKey | null;

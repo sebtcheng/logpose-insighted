@@ -104,14 +104,13 @@ describe("RAID API", () => {
     expect(res.status).toBeLessThan(500);
   });
 
-  it("lets a team member edit an item, but only the PM can delete it", async () => {
+  it("lets a team member edit an item, and delete it", async () => {
     const item = json<RaidItemDto>(await member.post(base()).send(body));
     const edited = await member
       .patch(`/api/raid/${item.id}`)
       .send({ description: "Edited by member" });
     expect(edited.status).toBe(200);
     expect(json<RaidItemDto>(edited).description).toBe("Edited by member");
-    expect((await member.delete(`/api/raid/${item.id}`)).status).toBe(403);
 
     const closed = json<RaidItemDto>(
       await pm.patch(`/api/raid/${item.id}`).send({ status: "closed", ownerId: f.pm.id }),
@@ -125,7 +124,7 @@ describe("RAID API", () => {
     );
     expect(reopened.closedAt).toBeNull();
 
-    expect((await pm.delete(`/api/raid/${item.id}`)).status).toBe(204);
+    expect((await member.delete(`/api/raid/${item.id}`)).status).toBe(204);
     expect((await pm.delete(`/api/raid/${item.id}`)).status).toBe(404);
   });
 

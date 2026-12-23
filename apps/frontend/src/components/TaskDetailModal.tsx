@@ -60,7 +60,9 @@ export function TaskDetailModal({
         projectId: v.projectId,
       }),
     onSettled: () =>
-      Promise.all([...WORK_ITEM_KEYS, "admin-log"].map((k) => qc.invalidateQueries({ queryKey: [k] }))),
+      Promise.all(
+        [...WORK_ITEM_KEYS, "admin-log"].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+      ),
   });
 
   const currentProjectId =
