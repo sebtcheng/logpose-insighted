@@ -528,6 +528,34 @@ describe("Feature checklist Enter key", () => {
     await pressEnter(byLabel("New feature"));
     expect(posted("/story-map/features")).toHaveLength(1);
   });
+  it("keeps the sprint and person for the next feature row", async () => {
+    await openStep();
+    await click(buttonByText("Add feature"));
+    const sprint = listSprintOptions()[1]!;
+    await pickSprint("New feature sprint", sprint.label);
+    await click(byLabel("New feature person responsible"));
+    await click(
+      [...document.querySelectorAll('[role="option"]')].find(
+        (o) =>
+          o.textContent === "Tomas Member" &&
+          o.closest('[role="listbox"]')?.id ===
+            byLabel("New feature person responsible")?.getAttribute("aria-controls"),
+      ),
+    );
+    for (const title of ["First", "Second"]) {
+      await setValue(byLabel("New feature"), title);
+      await pressEnter(byLabel("New feature"));
+    }
+    expect(posted("/story-map/features")).toEqual(
+      ["First", "Second"].map((title) => ({
+        projectId: "p1",
+        stepId: "s1",
+        title,
+        sprintKey: sprint.key,
+        responsibleId: "u-tm",
+      })),
+    );
+  });
 });
 
 describe("User Story Mapping as a team member", () => {
@@ -535,7 +563,7 @@ describe("User Story Mapping as a team member", () => {
     auth.role = "pm";
   });
 
-  it("can add users, add and insert steps, add features, and delete empty steps (but not features)", async () => {
+  it("can add users, add and insert steps, add features, and delete empty steps and features", async () => {
     auth.role = "team_member";
     await mount();
     expect(buttonByText("Add user")).toBeTruthy();
@@ -551,7 +579,7 @@ describe("User Story Mapping as a team member", () => {
     expect(deleteBtn).toBeTruthy();
     expect(deleteBtn!.disabled).toBe(true);
     expect(deleteBtn!.title).toContain("Remove all actions");
-    expect(byAria("Remove feature 1")).toBeNull();
+    expect(byAria("Remove feature 1")).toBeTruthy();
   });
 
   it("allows team members to delete an empty step", async () => {

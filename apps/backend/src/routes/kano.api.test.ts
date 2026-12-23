@@ -62,7 +62,7 @@ describe("Kano API", () => {
     }
   });
 
-  it("lets a team member edit a request, but only the PM can categorize or delete", async () => {
+  it("lets a team member edit a request, and delete it, but only the PM can categorize", async () => {
     const mine = await submit();
     const edited = await member
       .patch(`/api/kano/${mine.id}`)
@@ -74,12 +74,9 @@ describe("Kano API", () => {
     );
 
     const r = await submit();
-    for (const res of [
-      await member.patch(`/api/kano/${r.id}`).send({ kanoCategory: "must_be" }),
-      await member.delete(`/api/kano/${r.id}`),
-    ]) {
-      expect(res.status).toBe(403);
-    }
+    const categorized = await member.patch(`/api/kano/${r.id}`).send({ kanoCategory: "must_be" });
+    expect(categorized.status).toBe(403);
+    expect((await member.delete(`/api/kano/${r.id}`)).status).toBe(204);
   });
 
   it("updates category and plan, and ignores the removed fields", async () => {

@@ -6,7 +6,7 @@ describe("visibleSections", () => {
     const s = visibleSections(true);
     expect(s.map((x) => x.title)).toEqual(["Overview", "Agile & Discovery", "Administration"]);
     expect(s.map((x) => x.items.map((i) => i.label))).toEqual([
-      ["Home", "Workload", "Projects"],
+      ["Home", "History", "Workload", "Projects"],
       [
         "User Story Mapping (USM)",
         "Opportunity Solution Tree (OST)",
@@ -35,7 +35,7 @@ describe("visibleSections", () => {
     const s = visibleSections(false);
     expect(s).toHaveLength(2);
     expect(s.some((x) => x.id === "admin")).toBe(false);
-    expect(s[0]?.items.map((i) => i.label)).toEqual(["Home", "Workload", "Projects"]);
+    expect(s[0]?.items.map((i) => i.label)).toEqual(["Home", "History", "Workload", "Projects"]);
   });
 
   it("places Admin Log directly below Settings, for PMs only", () => {

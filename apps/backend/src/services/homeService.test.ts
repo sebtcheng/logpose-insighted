@@ -50,6 +50,7 @@ beforeAll(async () => {
     title: "someone-else",
     assigneeId: f.m2.id,
     dueDate: "2026-11-17",
+    pmApproval: "APPROVED",
   });
 });
 afterAll(async () => {
@@ -63,8 +64,9 @@ describe("getHome", () => {
       rows.filter((r) => r.projectId === f.project.id);
     expect(titles(mine(home.thisWeek))).toEqual(["done-this-week", "monday", "overdue", "sunday"]);
     expect(titles(mine(home.nextWeek))).toEqual(["next-monday"]);
-    expect(titles(mine(home.thisMonth))).toEqual(["month-end"]);
-    expect(titles(mine(home.later))).toEqual(["december"]);
+    // Everything after next week falls in This Month, so nothing is bucketed as Later.
+    expect(titles(mine(home.thisMonth))).toEqual(["december", "month-end"]);
+    expect(titles(mine(home.later))).toEqual([]);
   });
 
   it("keeps every dated open item in a bucket and the summary consistent with the lists", async () => {

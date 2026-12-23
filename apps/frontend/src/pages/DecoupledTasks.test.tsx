@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from "@mantine/core";
+import { listSprintOptions } from "@myapp/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -145,7 +146,6 @@ describe("Decoupled quick-input task bars and untagged views", () => {
 
     expect(post).toHaveBeenCalledWith("/projects/p1/raid/mitigating-actions", {
       description: "Check backup plan",
-      raidItemId: null,
       responsibleId: null,
       sprintKey: null,
     });
@@ -197,7 +197,6 @@ describe("Decoupled quick-input task bars and untagged views", () => {
 
     expect(post).toHaveBeenCalledWith("/projects/p1/kano/specs", {
       label: "Add export filter",
-      kanoRequestId: null,
       responsibleId: null,
       sprintKey: null,
     });
@@ -250,7 +249,6 @@ describe("Decoupled quick-input task bars and untagged views", () => {
 
     expect(post).toHaveBeenCalledWith("/projects/p1/ost/solutions", {
       title: "Try guided tour",
-      opportunityId: null,
       ownerId: null,
       sprintKey: null,
     });
@@ -383,9 +381,89 @@ describe("Decoupled quick-input task bars and untagged views", () => {
 
     expect(post).toHaveBeenCalledWith("/projects/p2/raid/mitigating-actions", {
       description: "Task for Beta",
-      raidItemId: null,
       responsibleId: null,
       sprintKey: null,
     });
   });
+
+  it.each([
+    ["RAID", RaidPage, "raid", "mitigating action", "Responsible", "description"],
+    ["KANO", KanoPage, "kano", "revision spec", "Responsible", "label"],
+    ["OST", OstPage, "ost", "solution", "Owner", "title"],
+  ] as const)(
+    "%s quick-add keeps project, person and sprint between adds and has no tag dropdown",
+    async (_name, Page, route, noun, person, textField) => {
+      get.mockImplementation((url: string) => {
+        if (url === "/projects")
+          return Promise.resolve({
+            items: [
+              { id: "p1", name: "Alpha" },
+              { id: "p2", name: "Beta" },
+            ],
+          });
+        if (url === "/users")
+          return Promise.resolve({ items: [{ id: "u1", fullName: "Una User", isActive: true }] });
+        if (url.includes("/ost"))
+          return Promise.resolve({ outcomes: [], opportunities: [], solutions: [] });
+        return Promise.resolve({ items: [] });
+      });
+      const el = await mount(createElement(Page), `/${route}?project=all`);
+      const field = (label: string) =>
+        el.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      const pick = async (label: string, option: (text: string) => boolean) => {
+        act(() => field(label).click());
+        await flush();
+        const listId = field(label).getAttribute("aria-controls");
+        const match = [
+          ...document.querySelectorAll<HTMLElement>(`[id="${listId}"] [role="option"]`),
+        ].find((o) => option(o.textContent ?? ""));
+        act(() => match!.click());
+        await flush();
+      };
+      const sprint = listSprintOptions()[1]!;
+      await pick("Quick-add project", (t) => t === "Beta");
+      await pick(`${person} (optional)`, (t) => t === "Una User");
+      await pick("Sprint (optional)", (t) => t.includes(`Sprint ${sprint.number} `));
+      expect(el.querySelector('[aria-label^="Tag "][aria-label$="(optional)"]')).toBeNull();
+
+      const input = field(`Quick-add ${noun}`);
+      const submit = () =>
+        act(() => {
+          input
+            .closest("form")!
+            .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+
+      act(() => setInputValue(input, "   "));
+      submit();
+      await flush();
+      expect(post).not.toHaveBeenCalled();
+
+      // A second submit while the first is still saving is ignored.
+      let finish: (value: unknown) => void = () => undefined;
+      post.mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+      act(() => setInputValue(input, "First"));
+      submit();
+      await flush();
+      submit();
+      await flush();
+      expect(post).toHaveBeenCalledTimes(1);
+      await act(() => Promise.resolve(finish({})));
+      await flush();
+      expect(input.value).toBe("");
+
+      act(() => setInputValue(input, "Second"));
+      submit();
+      await flush();
+      expect(post).toHaveBeenCalledTimes(2);
+      expect(post.mock.calls[1]).toEqual([
+        expect.stringContaining("/projects/p2/"),
+        {
+          [textField]: "Second",
+          [person === "Owner" ? "ownerId" : "responsibleId"]: "u1",
+          sprintKey: sprint.key,
+        },
+      ]);
+    },
+  );
 });

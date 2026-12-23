@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { MantineProvider } from "@mantine/core";
+import { listSprintOptions } from "@myapp/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
@@ -154,11 +155,13 @@ describe("Kano per-spec sprint and person responsible", () => {
     expect(byLabel("Spec 1 person responsible")?.value).toBe("Tomas Member");
     expect(byLabel("Spec 2 sprint")?.value).toBe("");
 
+    // Only current and upcoming sprints can be picked.
+    const next = listSprintOptions()[1]!;
     await click(byLabel("Spec 2 sprint"));
     const sprintListId = byLabel("Spec 2 sprint")!.getAttribute("aria-controls")!;
     const sprintOption = [
       ...document.querySelectorAll<HTMLElement>(`[id="${sprintListId}"] [role="option"]`),
-    ].find((o) => o.textContent === "Sprint 49 — Ends Sun, Dec 6, 2026");
+    ].find((o) => o.textContent === next.label);
     expect(sprintOption, "sprint option with number and Sunday end date").toBeTruthy();
     await click(sprintOption);
     await click(byLabel("Spec 2 person responsible"));
@@ -185,7 +188,7 @@ describe("Kano per-spec sprint and person responsible", () => {
     expect(body.specs).toEqual([
       expect.objectContaining({
         id: "s2",
-        sprintKey: "2026-S49",
+        sprintKey: next.key,
         responsibleId: "u-pm",
       }),
       {
@@ -212,7 +215,7 @@ describe("Kano per-spec sprint and person responsible", () => {
 });
 
 describe("Kano edit as a team member", () => {
-  it("can edit specs but cannot categorize or delete", async () => {
+  it("can edit specs and delete, but cannot categorize", async () => {
     await mount(createElement(EditModal, { request, onClose: vi.fn(), isPm: false }));
     expect(byLabel("Spec 1")).toBeTruthy();
     const label = [...document.querySelectorAll("label")].find((l) =>
@@ -222,7 +225,7 @@ describe("Kano edit as a team member", () => {
       true,
     );
     expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Delete")).toBe(
-      false,
+      true,
     );
   });
 });

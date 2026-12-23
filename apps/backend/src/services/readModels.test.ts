@@ -110,8 +110,8 @@ describe("workload", () => {
       rawActivity(p, f.pm.id, { title: `${title} ${f.tag}`, assigneeId: f.m1.id, ...o });
     for (let i = 0; i < 4; i += 1)
       await mk(`wip${i}`, { status: "in_progress", startedAt: started });
-    await mk("due1", { dueDate: "2026-11-17" });
-    await mk("due2", { dueDate: "2026-11-22" });
+    await mk("due1", { dueDate: "2026-11-17", pmApproval: "APPROVED" });
+    await mk("due2", { dueDate: "2026-11-22", pmApproval: "APPROVED" });
     await mk("next-week", { dueDate: "2026-11-23" });
     await mk("sprint1", { sprintId: f.sprint.id });
     await mk("sprint2", { sprintId: f.sprint.id });

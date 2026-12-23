@@ -1,5 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { sprintColumns, sprintColumnsOrUndefined } from "./sprintWrite";
+
+// These cases use late-2026 sprints, and past sprints cannot be selected. Pin the clock so they stay in the future.
+beforeAll(() => {
+  vi.useFakeTimers({
+    toFake: ["Date"],
+    now: new Date("2026-11-20T04:00:00Z"),
+    shouldAdvanceTime: true,
+  });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 describe("sprintWrite", () => {
   it("derives the Sunday end date from a sprint key, overriding a stale date", () => {

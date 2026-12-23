@@ -345,11 +345,9 @@ export function MitigationSummary({
 
 function QuickRaidActionBar({
   projectId,
-  raidItems,
   disabled,
 }: {
   projectId: string | undefined;
-  raidItems: RaidItemDto[];
   disabled: boolean;
 }) {
   const projects = useProjects();
@@ -357,7 +355,6 @@ function QuickRaidActionBar({
   const createAction = useCreateMitigatingAction();
   const [description, setDescription] = useState("");
   const [pickedProjectId, setPickedProjectId] = useState<string | null>(null);
-  const [raidItemId, setRaidItemId] = useState<string | null>(null);
   const [responsibleId, setResponsibleId] = useState<string | null>(null);
   const [sprintKey, setSprintKey] = useState("");
 
@@ -376,43 +373,34 @@ function QuickRaidActionBar({
     projectOptions[0]?.value ??
     null;
 
-  const tagOptions = useMemo(
-    () =>
-      activeProjectId
-        ? raidItems
-            .filter((r) => r.projectId === activeProjectId)
-            .map((r) => ({ value: r.id, label: raidTagLabel(r) }))
-        : [],
-    [raidItems, activeProjectId],
-  );
   const staffOptions = useMemo(
     () =>
       (users.data ?? []).filter((u) => u.isActive).map((u) => ({ value: u.id, label: u.fullName })),
     [users.data],
   );
+  // A remembered person who has since been deactivated is not submitted.
+  const activeResponsibleId = staffOptions.some((o) => o.value === responsibleId)
+    ? responsibleId
+    : null;
 
   if (disabled || !activeProjectId) return null;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = description.trim();
-    if (!trimmed) return;
+    if (!trimmed || createAction.isPending) return;
     createAction.mutate(
       {
         projectId: activeProjectId,
         input: {
           description: trimmed,
-          raidItemId: raidItemId || null,
-          responsibleId: responsibleId || null,
+          responsibleId: activeResponsibleId,
           sprintKey: sprintKey || null,
         },
       },
       {
         onSuccess: () => {
           setDescription("");
-          setRaidItemId(null);
-          setResponsibleId(null);
-          setSprintKey("");
         },
         onError: (err) => toast.error(err.message),
       },
@@ -440,21 +428,7 @@ function QuickRaidActionBar({
             w={180}
             data={projectOptions}
             value={activeProjectId}
-            onChange={(nextPid) => {
-              setPickedProjectId(nextPid);
-              setRaidItemId(null);
-            }}
-          />
-          <Select
-            {...SELECT_UI}
-            aria-label="Tag RAID item (optional)"
-            placeholder="Tag RAID item (optional)"
-            clearable
-            searchable
-            w={210}
-            data={tagOptions}
-            value={raidItemId}
-            onChange={setRaidItemId}
+            onChange={setPickedProjectId}
           />
           <Select
             {...SELECT_UI}
@@ -464,7 +438,7 @@ function QuickRaidActionBar({
             searchable
             w={165}
             data={staffOptions}
-            value={responsibleId}
+            value={activeResponsibleId}
             onChange={setResponsibleId}
           />
           <SprintSelect
@@ -690,7 +664,6 @@ export function RaidPage() {
       <QuickRaidActionBar
         key={isAll ? "all" : (project?.id ?? "none")}
         projectId={project?.id}
-        raidItems={query.data?.items ?? []}
         disabled={readOnly}
       />
       <QueryState

@@ -107,6 +107,14 @@ const DATA: WorkloadResponse = {
       items: [item("orphan-1", "ost", { assigneeId: null, assigneeName: null })],
     }),
   ],
+  unassigned: {
+    currentSprintCompleted: 0,
+    currentSprintTotal: 1,
+    sprintBacklog: 0,
+    upcomingSprintsTotal: 0,
+    completedTasksTotal: 0,
+  },
+  projectNames: {},
 };
 
 const cleanups: Array<() => void> = [];
@@ -181,54 +189,44 @@ const cells = (name: string) => {
 };
 
 describe("Workload page", () => {
-  it("binds every cell to its column: Owner and Team member sit right after Person", async () => {
+  it("binds every cell to its column: Owner and Team Member sit right after Person", async () => {
     await mount();
     const h = headers();
     expect(h).toEqual([
       "Person↕⧗",
       "Owner↕⧗",
-      "Team member↕⧗",
-      "Due this week↕⧗",
-      "All tasks↕⧗",
-      "Ongoing↕⧗",
-      "On time↕⧗",
-      "Delayed↕⧗",
-      "Completed↕⧗",
+      "Team Member↕⧗",
+      "Current Sprint Progress↕⧗",
+      "Sprint Backlog↕⧗",
+      "Upcoming Sprints↕⧗",
+      "Completed Tasks↕⧗",
     ]);
     for (const gone of ["In progress / limit", "Blocked", "Waiting on dependency", "Active sprint"])
       expect(h).not.toContain(gone);
     expect(document.body.textContent).not.toContain("No active sprint");
     expect(document.body.textContent).not.toContain("over limit");
     const c = cells("Klein");
-    expect(c).toHaveLength(9);
+    expect(c).toHaveLength(7);
     // Klein owns 2 projects and is a team member on 3.
     expect(c[h.indexOf("Owner↕⧗")]).toBe("2");
-    expect(c[h.indexOf("Team member↕⧗")]).toBe("3");
-    expect(c[h.indexOf("Due this week↕⧗")]).toBe("3");
-    expect(c[h.indexOf("All tasks↕⧗")]).toBe("4");
-    expect(c[h.indexOf("Ongoing↕⧗")]).toBe("2");
-    expect(c[h.indexOf("On time↕⧗")]).toBe("3");
-    expect(c[h.indexOf("Delayed↕⧗")]).toBe("1");
-    expect(c[h.indexOf("Completed↕⧗")]).toBe("1");
+    expect(c[h.indexOf("Team Member↕⧗")]).toBe("3");
+    expect(c[h.indexOf("Current Sprint Progress↕⧗")]).toBe("1 / 333%");
+    expect(c[h.indexOf("Sprint Backlog↕⧗")]).toBe("0");
+    expect(c[h.indexOf("Upcoming Sprints↕⧗")]).toBe("2");
+    expect(c[h.indexOf("Completed Tasks↕⧗")]).toBe("4");
   });
 
-  it("shows zeros for a person with nothing tagged and keeps the Unassigned row aligned", async () => {
+  it("shows dashes for the Unassigned project columns and keeps its row aligned", async () => {
     await mount();
-    const h = headers();
-    const clea = cells("Clea");
-    expect(clea[h.indexOf("All tasks↕⧗")]).toBe("0");
     const un = cells("Unassigned");
-    // Person, Owner, Team member, an empty Due this week cell, then the five metrics.
-    expect(un).toHaveLength(9);
+    expect(un).toHaveLength(7);
     expect(un[0]).toContain("Unassigned");
-    expect(un[1]).toBe("—");
-    expect(un[2]).toBe("—");
-    expect(un[4]).toBe("1");
+    expect(un.slice(1)).toEqual(["—", "—", "0 / 10%", "0", "0", "0"]);
     const spans = [...document.querySelectorAll("tbody td[colspan]")].map((c) =>
       c.getAttribute("colspan"),
     );
-    expect(spans.filter((s) => s === "9").length).toBeGreaterThan(0);
-    expect(spans).not.toContain("7");
+    expect(spans.length).toBeGreaterThan(0);
+    expect(new Set(spans)).toEqual(new Set(["7"]));
   });
 
   it("expands a person to every assigned item across the modules, with module pill and schedule", async () => {
@@ -491,8 +489,8 @@ describe("Workload page as a team member", () => {
       ...document.querySelectorAll("tbody button[aria-expanded]:not([aria-label^='Filter '])"),
     ].map((b) => b.textContent?.replace(/[▸▾]\s*/, "").trim());
     expect(names).toEqual(["Clea", "Klein", "Unassigned"]);
-    expect(cells("Klein")[4]).toBe("4");
-    expect(cells("Clea")).toHaveLength(9);
+    expect(cells("Klein")[6]).toBe("4");
+    expect(cells("Clea")).toHaveLength(7);
     const toggle = [...document.querySelectorAll("button")].find((b) =>
       b.textContent?.includes("Klein"),
     )!;

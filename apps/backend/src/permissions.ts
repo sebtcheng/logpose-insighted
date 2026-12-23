@@ -41,10 +41,10 @@ export const PERMISSIONS = {
   // Phase 8: the PM shapes the tree and converts solutions; team members add assumptions and record test results.
   "ost.manage": ["pm"],
   "ost.contribute": ["pm", "team_member"],
-  // Team members add and edit User Story Mapping and OST items in their projects; deleting, validating and
-  // converting stay with the PM. PM approval is never settable through these routes.
+  // Team members add, edit and delete User Story Mapping and OST items in their projects (deleting a persona
+  // stays with the PM); validating and converting stay with the PM. PM approval is never settable through these routes.
   "usm.edit": ["pm", "team_member"],
-  // Same for RAID and Kano: members add and edit (and tick approved actions); delete, status of the Kano
+  // Same for RAID and Kano: members add, edit and delete (and tick approved actions); status of the Kano
   // evaluation (category) and approval stay with the PM.
   "raid.edit": ["pm", "team_member"],
   "kano.edit": ["pm", "team_member"],

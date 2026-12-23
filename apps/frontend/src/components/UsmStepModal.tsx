@@ -108,6 +108,8 @@ function FeatureRow({
   );
 }
 
+type FeaturePicks = { sprintKey: string; responsibleId: string | null };
+
 /**
  * A new row with no Save button. Enter creates the feature and opens the next row; leaving the row with text
  * creates it too, and leaving it empty discards it. `onDone(true)` asks the parent for another new row.
@@ -115,17 +117,24 @@ function FeatureRow({
 function NewFeatureRow({
   projectId,
   stepId,
+  picks,
+  onPick,
   onDone,
 }: {
   projectId: string;
   stepId: string;
+  /** Sprint and person, held by the parent so they carry over to the next new row. */
+  picks: FeaturePicks;
+  onPick: (patch: Partial<FeaturePicks>) => void;
   onDone: (openNext: boolean) => void;
 }) {
   const create = useCreateUsmFeature();
   const people = usePeople(null);
   const [title, setTitle] = useState("");
-  const [sprintKey, setSprintKey] = useState("");
-  const [responsibleId, setResponsibleId] = useState<string | null>(null);
+  const { sprintKey } = picks;
+  const responsibleId = people.some((p) => p.value === picks.responsibleId)
+    ? picks.responsibleId
+    : null;
   const sent = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => inputRef.current?.focus(), []);
@@ -170,7 +179,11 @@ function NewFeatureRow({
           commit(true);
         }}
       />
-      <SprintSelect aria-label="New feature sprint" value={sprintKey} onChange={setSprintKey} />
+      <SprintSelect
+        aria-label="New feature sprint"
+        value={sprintKey}
+        onChange={(v) => onPick({ sprintKey: v })}
+      />
       <Select
         aria-label="New feature person responsible"
         clearable
@@ -179,7 +192,7 @@ function NewFeatureRow({
         style={{ width: 170 }}
         data={people}
         value={responsibleId}
-        onChange={setResponsibleId}
+        onChange={(v) => onPick({ responsibleId: v })}
       />
       <ActionIcon
         variant="subtle"
@@ -260,6 +273,7 @@ function StepBody({
   const [adding, setAdding] = useState(false);
   // Bumping the key mounts a fresh, focused row, so Enter can chain one feature after another.
   const [rowKey, setRowKey] = useState(0);
+  const [picks, setPicks] = useState<FeaturePicks>({ sprintKey: "", responsibleId: null });
   const openNewRow = () => {
     if (step.features.length >= MAX_USM_FEATURES_PER_STEP) return;
     setRowKey((k) => k + 1);
@@ -353,6 +367,8 @@ function StepBody({
             key={rowKey}
             projectId={step.projectId}
             stepId={step.id}
+            picks={picks}
+            onPick={(patch) => setPicks((p) => ({ ...p, ...patch }))}
             onDone={(openNext) => (openNext ? openNewRow() : setAdding(false))}
           />
         ) : null}

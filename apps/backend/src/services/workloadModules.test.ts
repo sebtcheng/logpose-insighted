@@ -102,9 +102,20 @@ describe("workload across modules", () => {
     expect(person?.dueThisWeek).toBe(3); // like Home: OST (Fri 20), USM (Sat 21) and the overdue Kano spec
   });
 
-  it("exposes only the person and due-this-week fields, with counts across every project", async () => {
+  it("exposes only the person, project and sprint count fields, with counts across every project", async () => {
     const { person, member } = await row();
-    expect(Object.keys(person ?? {}).sort()).toEqual(["dueThisWeek", "fullName", "userId"]);
+    expect(Object.keys(person ?? {}).sort()).toEqual([
+      "completedTasksTotal",
+      "currentSprintCompleted",
+      "currentSprintTotal",
+      "dueThisWeek",
+      "fullName",
+      "ownedProjectsCount",
+      "sprintBacklog",
+      "teamMemberProjectsCount",
+      "upcomingSprintsTotal",
+      "userId",
+    ]);
     expect(member?.total).toBe(4);
   });
 
