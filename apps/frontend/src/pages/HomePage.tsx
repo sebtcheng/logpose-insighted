@@ -52,7 +52,11 @@ const Section = memo(function Section({
   const risky = isNextWeek ? rows.filter((r) => r.atRisk) : [];
   const pagedModules = paginateItems(moduleRows, modulePage);
   return (
-    <Card withBorder padding={0} className={title === "Current Sprint" ? "lp-card-coral" : undefined}>
+    <Card
+      withBorder
+      padding={0}
+      className={title === "Current Sprint" ? "lp-card-coral" : undefined}
+    >
       <Group justify="space-between" p="md" style={{ borderBottom: "var(--outline)" }}>
         <Title order={2} className="lp-section-title">
           {title}
@@ -141,7 +145,9 @@ export const Header = memo(function Header({ data }: { data: HomeResponse }) {
     activeSprint && combinedTotal > 0 ? (sprintSummary.completed / combinedTotal) * 100 : 0;
   const pct = Math.min(100, Math.max(0, Math.round(rawCompletedPct * 10) / 10));
   const rawBacklogPct =
-    activeSprint && combinedTotal > 0 && backlogCount > 0 ? (backlogCount / combinedTotal) * 100 : 0;
+    activeSprint && combinedTotal > 0 && backlogCount > 0
+      ? (backlogCount / combinedTotal) * 100
+      : 0;
   const backlogPct = Math.min(100 - pct, Math.max(0, Math.round(rawBacklogPct * 10) / 10));
   const remaining = Math.max(0, sprintSummary.total - sprintSummary.completed);
   const pctBadgeStyle = getSprintProgressColor(pct);
@@ -440,7 +446,9 @@ export const Header = memo(function Header({ data }: { data: HomeResponse }) {
             gap: 16,
           }}
         >
-          <Text style={{ ...label, color: "#F5C242", alignSelf: "flex-start", fontSize: "0.75rem" }}>
+          <Text
+            style={{ ...label, color: "#F5C242", alignSelf: "flex-start", fontSize: "0.75rem" }}
+          >
             Task breakdown
           </Text>
           <div
@@ -456,71 +464,71 @@ export const Header = memo(function Header({ data }: { data: HomeResponse }) {
               data-testid="sprint-donut"
               style={{ position: "relative", width: size, height: size, flexShrink: 0 }}
             >
-            <svg
-              width={size}
-              height={size}
-              viewBox={`0 0 ${size} ${size}`}
-              role="img"
-              aria-label="Current sprint task breakdown"
-            >
-              <circle
-                cx={size / 2}
-                cy={size / 2}
-                r={radius}
-                fill="none"
-                stroke="rgba(255, 255, 255, 0.1)"
-                strokeWidth={stroke}
-              />
-              {donutTotal > 0
-                ? donutSegments.map((seg) => {
-                    if (seg.value === 0) return null;
-                    const dash = (seg.value / donutTotal) * circumference;
-                    const dashOffset = -offset;
-                    offset += dash;
-                    return (
-                      <circle
-                        key={seg.label}
-                        cx={size / 2}
-                        cy={size / 2}
-                        r={radius}
-                        fill="none"
-                        stroke={seg.color}
-                        strokeWidth={stroke}
-                        strokeDasharray={`${dash} ${circumference - dash}`}
-                        strokeDashoffset={dashOffset}
-                        transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                      />
-                    );
-                  })
-                : null}
-            </svg>
-            <div
-              style={{
-                position: "absolute",
-                inset: 0,
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                pointerEvents: "none",
-              }}
-            >
-              <Text
-                fw={700}
+              <svg
+                width={size}
+                height={size}
+                viewBox={`0 0 ${size} ${size}`}
+                role="img"
+                aria-label="Current sprint task breakdown"
+              >
+                <circle
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.1)"
+                  strokeWidth={stroke}
+                />
+                {donutTotal > 0
+                  ? donutSegments.map((seg) => {
+                      if (seg.value === 0) return null;
+                      const dash = (seg.value / donutTotal) * circumference;
+                      const dashOffset = -offset;
+                      offset += dash;
+                      return (
+                        <circle
+                          key={seg.label}
+                          cx={size / 2}
+                          cy={size / 2}
+                          r={radius}
+                          fill="none"
+                          stroke={seg.color}
+                          strokeWidth={stroke}
+                          strokeDasharray={`${dash} ${circumference - dash}`}
+                          strokeDashoffset={dashOffset}
+                          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                        />
+                      );
+                    })
+                  : null}
+              </svg>
+              <div
                 style={{
-                  fontFamily: "'Source Serif 4', Georgia, serif",
-                  fontSize: "2.75rem",
-                  lineHeight: 1,
-                  color: "#FFFFFF",
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  pointerEvents: "none",
                 }}
               >
-                {donutTotal}
-              </Text>
-              <Text style={{ ...label, fontSize: "0.625rem", color: "#B9C8E0", marginTop: 4 }}>
-                Total tasks
-              </Text>
+                <Text
+                  fw={700}
+                  style={{
+                    fontFamily: "'Source Serif 4', Georgia, serif",
+                    fontSize: "2.75rem",
+                    lineHeight: 1,
+                    color: "#FFFFFF",
+                  }}
+                >
+                  {donutTotal}
+                </Text>
+                <Text style={{ ...label, fontSize: "0.625rem", color: "#B9C8E0", marginTop: 4 }}>
+                  Total tasks
+                </Text>
+              </div>
             </div>
-          </div>
           </div>
         </div>
 

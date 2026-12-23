@@ -422,11 +422,7 @@ export async function updateKanoSpec(
       targetDate: patch.targetDate,
     });
     const nextParentId =
-      patch.kanoRequestId !== undefined
-        ? patch.kanoRequestId
-        : projectChanged
-          ? null
-          : undefined;
+      patch.kanoRequestId !== undefined ? patch.kanoRequestId : projectChanged ? null : undefined;
     const set: Record<string, unknown> = {
       ...(projectChanged ? { projectId: effectiveProjectId } : {}),
       ...(nextParentId !== undefined ? { kanoRequestId: nextParentId } : {}),

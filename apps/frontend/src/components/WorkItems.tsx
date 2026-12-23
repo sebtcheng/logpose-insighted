@@ -252,7 +252,10 @@ export function WorkItemsTable({
     const q = filters.title.trim().toLowerCase();
     const filtered = items.filter((i) => {
       if (q && !i.title.toLowerCase().includes(q)) return false;
-      if (filters.projects.length && !filters.projects.includes(projectNames.get(i.projectId) ?? "—"))
+      if (
+        filters.projects.length &&
+        !filters.projects.includes(projectNames.get(i.projectId) ?? "—")
+      )
         return false;
       if (filters.modules.length && !filters.modules.includes(SOURCE_MODULE_LABELS[i.sourceModule]))
         return false;
@@ -304,11 +307,7 @@ export function WorkItemsTable({
     <>
       {hasFilters ? (
         <Group justify="flex-end" mb={4}>
-          <Button
-            size="compact-xs"
-            variant="subtle"
-            onClick={() => setFilters(EMPTY_WORK_FILTERS)}
-          >
+          <Button size="compact-xs" variant="subtle" onClick={() => setFilters(EMPTY_WORK_FILTERS)}>
             Clear column filters
           </Button>
         </Group>
@@ -543,34 +542,34 @@ export function WorkItemsCards({
               }}
               style={{ cursor: "pointer" }}
             >
-          <Group justify="space-between" wrap="nowrap" mb={4}>
-            <Group gap="xs" wrap="nowrap">
-              {checkable ? <WorkItemCheck item={i} /> : null}
-              <Badge variant="outline" color="navy">
-                {SOURCE_MODULE_LABELS[i.sourceModule]}
-              </Badge>
-            </Group>
-            <Group gap={6} wrap="nowrap">
-              <PmApprovalBadge value={i.pmApproval} />
-              <ScheduleBadge status={i.scheduleStatus} />
-            </Group>
-          </Group>
-          <Text
-            size="sm"
-            fw={600}
-            lineClamp={2}
-            td={i.isCompleted ? "line-through" : undefined}
-            c={i.isCompleted ? "dimmed" : undefined}
-          >
-            {i.title}
-          </Text>
-          <Text size="xs" c="dimmed" lineClamp={1}>
-            {i.parentTitle ?? SOURCE_MODULE_LABELS[i.sourceModule]}
-          </Text>
-          <Text size="xs" c="dimmed" mt={6}>
-            {projectNames.get(i.projectId) ?? "—"} · {i.assigneeName ?? "Unassigned"} ·{" "}
-            {i.dueDate ? fmtDate(i.dueDate) : "No due date"}
-          </Text>
+              <Group justify="space-between" wrap="nowrap" mb={4}>
+                <Group gap="xs" wrap="nowrap">
+                  {checkable ? <WorkItemCheck item={i} /> : null}
+                  <Badge variant="outline" color="navy">
+                    {SOURCE_MODULE_LABELS[i.sourceModule]}
+                  </Badge>
+                </Group>
+                <Group gap={6} wrap="nowrap">
+                  <PmApprovalBadge value={i.pmApproval} />
+                  <ScheduleBadge status={i.scheduleStatus} />
+                </Group>
+              </Group>
+              <Text
+                size="sm"
+                fw={600}
+                lineClamp={2}
+                td={i.isCompleted ? "line-through" : undefined}
+                c={i.isCompleted ? "dimmed" : undefined}
+              >
+                {i.title}
+              </Text>
+              <Text size="xs" c="dimmed" lineClamp={1}>
+                {i.parentTitle ?? SOURCE_MODULE_LABELS[i.sourceModule]}
+              </Text>
+              <Text size="xs" c="dimmed" mt={6}>
+                {projectNames.get(i.projectId) ?? "—"} · {i.assigneeName ?? "Unassigned"} ·{" "}
+                {i.dueDate ? fmtDate(i.dueDate) : "No due date"}
+              </Text>
             </Card>
           );
         })}

@@ -57,7 +57,16 @@ export async function getSprintHistory(
   );
   const { today } = loaded;
 
-  const grouped = new Map<string, { info: SprintInfo; tasks: HistoryTaskItem[]; completed: number; delayed: number; pmApproved: number }>();
+  const grouped = new Map<
+    string,
+    {
+      info: SprintInfo;
+      tasks: HistoryTaskItem[];
+      completed: number;
+      delayed: number;
+      pmApproved: number;
+    }
+  >();
 
   for (const item of loaded.items) {
     const info = resolveStoredSprint(item.sprintKey, item.dueDate);

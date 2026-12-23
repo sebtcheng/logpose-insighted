@@ -337,7 +337,12 @@ export function HistoryPage() {
             <SimpleGrid cols={{ base: 2, sm: 4 }} spacing="md">
               <Paper withBorder p="md" radius="md" style={{ borderColor: "#E3EAF2" }}>
                 <Group justify="space-between" align="center" mb={8}>
-                  <Text size="xs" fw={600} tt="uppercase" style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}>
+                  <Text
+                    size="xs"
+                    fw={600}
+                    tt="uppercase"
+                    style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}
+                  >
                     Completed Sprints
                   </Text>
                   <span
@@ -372,7 +377,12 @@ export function HistoryPage() {
 
               <Paper withBorder p="md" radius="md" style={{ borderColor: "#E3EAF2" }}>
                 <Group justify="space-between" align="center" mb={8}>
-                  <Text size="xs" fw={600} tt="uppercase" style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}>
+                  <Text
+                    size="xs"
+                    fw={600}
+                    tt="uppercase"
+                    style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}
+                  >
                     Overall Completion
                   </Text>
                 </Group>
@@ -409,7 +419,12 @@ export function HistoryPage() {
 
               <Paper withBorder p="md" radius="md" style={{ borderColor: "#E3EAF2" }}>
                 <Group justify="space-between" align="center" mb={8}>
-                  <Text size="xs" fw={600} tt="uppercase" style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}>
+                  <Text
+                    size="xs"
+                    fw={600}
+                    tt="uppercase"
+                    style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}
+                  >
                     Avg On-Time Rate
                   </Text>
                 </Group>
@@ -446,7 +461,12 @@ export function HistoryPage() {
 
               <Paper withBorder p="md" radius="md" style={{ borderColor: "#E3EAF2" }}>
                 <Group justify="space-between" align="center" mb={8}>
-                  <Text size="xs" fw={600} tt="uppercase" style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}>
+                  <Text
+                    size="xs"
+                    fw={600}
+                    tt="uppercase"
+                    style={{ color: "#4F5A7A", letterSpacing: "0.06em" }}
+                  >
                     Avg Delayed Rate
                   </Text>
                 </Group>

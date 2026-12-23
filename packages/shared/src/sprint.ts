@@ -134,7 +134,8 @@ export function isWithinWorkloadSprintWindow(
   item: { sprintKey?: string | null; dueDate?: string | null },
   today: string = manilaToday(),
 ): boolean {
-  const sprintEnd = resolveStoredSprint(item.sprintKey, item.dueDate)?.endDate ?? item.dueDate ?? null;
+  const sprintEnd =
+    resolveStoredSprint(item.sprintKey, item.dueDate)?.endDate ?? item.dueDate ?? null;
   if (sprintEnd === null) return true;
   const currentEnd = sprintEndDateFor(today);
   const nextEnd = toIso(toUtcMs(currentEnd) + 7 * DAY_MS);

@@ -146,7 +146,9 @@ const button = (text: string, within: ParentNode = document) =>
 describe("Admin Log page", () => {
   it("renders a project selector dropdown with red pending badges and switches displayed tasks", async () => {
     const el = await mount(createElement(AdminLogPage));
-    const trigger = el.querySelector<HTMLButtonElement>("[data-testid='admin-log-project-select']")!;
+    const trigger = el.querySelector<HTMLButtonElement>(
+      "[data-testid='admin-log-project-select']",
+    )!;
     expect(trigger).toBeTruthy();
     expect(trigger.textContent).toContain("Infra Portal");
     expect(trigger.textContent).toContain("2 tasks");
@@ -169,8 +171,12 @@ describe("Admin Log page", () => {
     });
     const options = [...document.querySelectorAll("[role='option']")];
     expect(options).toHaveLength(2);
-    expect(options[0]!.querySelector("[data-testid='pending-approval-badge']")?.textContent).toBe("1 pending");
-    expect(options[1]!.querySelector("[data-testid='pending-approval-badge']")?.textContent).toBe("1 pending");
+    expect(options[0]!.querySelector("[data-testid='pending-approval-badge']")?.textContent).toBe(
+      "1 pending",
+    );
+    expect(options[1]!.querySelector("[data-testid='pending-approval-badge']")?.textContent).toBe(
+      "1 pending",
+    );
     act(() => {
       (options[1] as HTMLElement).click();
     });
@@ -193,7 +199,9 @@ describe("Admin Log page", () => {
               total: 1,
               approved: 1,
               pending: 0,
-              items: [item("raid-1", { sourceModule: "raid", pmApproval: "APPROVED", isCompleted: true })],
+              items: [
+                item("raid-1", { sourceModule: "raid", pmApproval: "APPROVED", isCompleted: true }),
+              ],
             },
           ],
         });
@@ -201,7 +209,9 @@ describe("Admin Log page", () => {
       return Promise.resolve({ items: [] });
     });
     const el = await mount(createElement(AdminLogPage));
-    const trigger = el.querySelector<HTMLButtonElement>("[data-testid='admin-log-project-select']")!;
+    const trigger = el.querySelector<HTMLButtonElement>(
+      "[data-testid='admin-log-project-select']",
+    )!;
     expect(trigger.textContent).toContain("All Approved");
     expect(trigger.querySelector("[data-testid='pending-approval-badge']")).toBeNull();
   });

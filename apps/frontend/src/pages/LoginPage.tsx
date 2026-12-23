@@ -380,9 +380,8 @@ export function LoginPage() {
             <aside className="ls-help">
               <ShipsHelmIcon size={22} className="ls-help-icon" />
               <div>
-                <strong>Trouble signing in?</strong>{" "}
-                Check that your email and password are correct, or ask your project manager to reset
-                your account.
+                <strong>Trouble signing in?</strong> Check that your email and password are correct,
+                or ask your project manager to reset your account.
               </div>
             </aside>
           </section>

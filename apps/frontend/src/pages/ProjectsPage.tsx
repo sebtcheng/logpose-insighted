@@ -16,7 +16,12 @@ import { useForm } from "@mantine/form";
 import { useDisclosure } from "@mantine/hooks";
 import { zod4Resolver } from "mantine-form-zod-resolver";
 import { useMemo, useState, type KeyboardEvent } from "react";
-import { ColumnHeader, compareNullable, toggleSortConfig, type SortConfig } from "../components/ColumnHeader";
+import {
+  ColumnHeader,
+  compareNullable,
+  toggleSortConfig,
+  type SortConfig,
+} from "../components/ColumnHeader";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { createProjectSchema, createSubprojectSchema } from "@myapp/shared";
 import type { ProjectDto, SubprojectDto } from "@myapp/shared";
@@ -193,9 +198,7 @@ const EMPTY_PROJ_FILTERS: ProjFilters = {
   created: [],
 };
 
-function ProjectsTableWrap<
-  T extends ProjectDto & { teamMembers?: Array<{ fullName: string }> },
->({
+function ProjectsTableWrap<T extends ProjectDto & { teamMembers?: Array<{ fullName: string }> }>({
   items,
   renderRows,
 }: {
@@ -219,10 +222,7 @@ function ProjectsTableWrap<
     () => [...new Set(items.flatMap((p) => (p.teamMembers ?? []).map((m) => m.fullName)))].sort(),
     [items],
   );
-  const createdOpts = useMemo(
-    () => [...new Set(items.map((p) => fmtDate(p.createdAt)))],
-    [items],
-  );
+  const createdOpts = useMemo(() => [...new Set(items.map((p) => fmtDate(p.createdAt)))], [items]);
 
   const visible = useMemo(() => {
     const qName = filters.name.trim().toLowerCase();
@@ -437,66 +437,112 @@ export function ProjectsPage() {
             items={items}
             renderRows={(visible) =>
               visible.flatMap((p) => [
-                  <Table.Tr key={p.id} {...rowProps(() => setEditing(p), true)}>
-                    <Table.Td>
-                      <Anchor
-                        component={Link}
-                        to={`/projects/${p.id}`}
-                        fw={600}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {p.name}
-                      </Anchor>
-                      {p.archivedAt ? (
-                        <Text size="xs" c="dimmed">
-                          Archived
-                        </Text>
+                <Table.Tr key={p.id} {...rowProps(() => setEditing(p), true)}>
+                  <Table.Td>
+                    <Anchor
+                      component={Link}
+                      to={`/projects/${p.id}`}
+                      fw={600}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {p.name}
+                    </Anchor>
+                    {p.archivedAt ? (
+                      <Text size="xs" c="dimmed">
+                        Archived
+                      </Text>
+                    ) : null}
+                  </Table.Td>
+                  <Table.Td>{p.code}</Table.Td>
+                  <Table.Td data-col="owner">{p.ownerName ?? "—"}</Table.Td>
+                  <Table.Td data-col="members">
+                    {p.members && p.members.length > 0 ? (
+                      <Group gap={4} wrap="wrap">
+                        {p.members.map((m) => (
+                          <Badge key={m.id} variant="light" color="navy">
+                            {m.fullName}
+                          </Badge>
+                        ))}
+                      </Group>
+                    ) : (
+                      "—"
+                    )}
+                  </Table.Td>
+                  <Table.Td>{fmtDate(p.createdAt)}</Table.Td>
+                  <Table.Td>
+                    <Group
+                      gap="xs"
+                      justify="flex-end"
+                      wrap="nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      {isPm ? (
+                        <Button
+                          size="compact-sm"
+                          variant="default"
+                          onClick={() => setSubTarget({ projectId: p.id, subproject: null })}
+                        >
+                          Add subproject
+                        </Button>
                       ) : null}
+                      <Button size="compact-sm" variant="default" onClick={() => setEditing(p)}>
+                        Edit
+                      </Button>
+                      {isPm ? (
+                        <Button
+                          size="compact-sm"
+                          variant="default"
+                          color="coral"
+                          onClick={() =>
+                            confirmDelete(`project ${p.name}`, () =>
+                              delProject.mutate(p.id, {
+                                onSuccess: () => toast.ok("Project deleted"),
+                                onError: (e) => toast.error(e.message),
+                              }),
+                            )
+                          }
+                        >
+                          Delete
+                        </Button>
+                      ) : null}
+                    </Group>
+                  </Table.Td>
+                </Table.Tr>,
+                ...p.subprojects.map((s) => (
+                  <Table.Tr
+                    key={s.id}
+                    {...rowProps(() => setSubTarget({ projectId: p.id, subproject: s }))}
+                  >
+                    <Table.Td pl="xl">
+                      <Text size="sm">{s.name}</Text>
                     </Table.Td>
-                    <Table.Td>{p.code}</Table.Td>
-                    <Table.Td data-col="owner">{p.ownerName ?? "—"}</Table.Td>
-                    <Table.Td data-col="members">
-                      {p.members && p.members.length > 0 ? (
-                        <Group gap={4} wrap="wrap">
-                          {p.members.map((m) => (
-                            <Badge key={m.id} variant="light" color="navy">
-                              {m.fullName}
-                            </Badge>
-                          ))}
-                        </Group>
-                      ) : (
-                        "—"
-                      )}
-                    </Table.Td>
-                    <Table.Td>{fmtDate(p.createdAt)}</Table.Td>
-                    <Table.Td>
-                      <Group
-                        gap="xs"
-                        justify="flex-end"
-                        wrap="nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {isPm ? (
+                    <Table.Td>{s.code}</Table.Td>
+                    <Table.Td />
+                    <Table.Td />
+                    <Table.Td />
+                    {isPm ? (
+                      <Table.Td>
+                        <Group
+                          gap="xs"
+                          justify="flex-end"
+                          wrap="nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <Button
                             size="compact-sm"
                             variant="default"
-                            onClick={() => setSubTarget({ projectId: p.id, subproject: null })}
+                            onClick={() => setSubTarget({ projectId: p.id, subproject: s })}
                           >
-                            Add subproject
+                            Edit
                           </Button>
-                        ) : null}
-                        <Button size="compact-sm" variant="default" onClick={() => setEditing(p)}>
-                          Edit
-                        </Button>
-                        {isPm ? (
                           <Button
                             size="compact-sm"
                             variant="default"
                             color="coral"
                             onClick={() =>
-                              confirmDelete(`project ${p.name}`, () =>
-                                delProject.mutate(p.id, {
-                                  onSuccess: () => toast.ok("Project deleted"),
+                              confirmDelete(`subproject ${s.name}`, () =>
+                                delSub.mutate(s.id, {
+                                  onSuccess: () => toast.ok("Subproject deleted"),
                                   onError: (e) => toast.error(e.message),
                                 }),
                               )
@@ -504,60 +550,14 @@ export function ProjectsPage() {
                           >
                             Delete
                           </Button>
-                        ) : null}
-                      </Group>
-                    </Table.Td>
-                  </Table.Tr>,
-                  ...p.subprojects.map((s) => (
-                    <Table.Tr
-                      key={s.id}
-                      {...rowProps(() => setSubTarget({ projectId: p.id, subproject: s }))}
-                    >
-                      <Table.Td pl="xl">
-                        <Text size="sm">{s.name}</Text>
+                        </Group>
                       </Table.Td>
-                      <Table.Td>{s.code}</Table.Td>
+                    ) : (
                       <Table.Td />
-                      <Table.Td />
-                      <Table.Td />
-                      {isPm ? (
-                        <Table.Td>
-                          <Group
-                            gap="xs"
-                            justify="flex-end"
-                            wrap="nowrap"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Button
-                              size="compact-sm"
-                              variant="default"
-                              onClick={() => setSubTarget({ projectId: p.id, subproject: s })}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="compact-sm"
-                              variant="default"
-                              color="coral"
-                              onClick={() =>
-                                confirmDelete(`subproject ${s.name}`, () =>
-                                  delSub.mutate(s.id, {
-                                    onSuccess: () => toast.ok("Subproject deleted"),
-                                    onError: (e) => toast.error(e.message),
-                                  }),
-                                )
-                              }
-                            >
-                              Delete
-                            </Button>
-                          </Group>
-                        </Table.Td>
-                      ) : (
-                        <Table.Td />
-                      )}
-                    </Table.Tr>
-                  )),
-                ])
+                    )}
+                  </Table.Tr>
+                )),
+              ])
             }
           />
         )}

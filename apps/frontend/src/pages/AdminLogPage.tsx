@@ -232,193 +232,197 @@ function ProjectSection({
       <div id={panelId} role="region" aria-label={`${group.projectName} tasks`}>
         <div style={{ maxHeight: 520, overflowY: "auto" }}>
           <Table.ScrollContainer minWidth={860}>
-        <Table verticalSpacing={4} fz="sm">
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th w={36} aria-label="Done" />
-              <ColumnHeader
-                label="Task"
-                colKey="title"
-                sort={sort}
-                onSort={onSort}
-                activeFilterCount={filters.title ? 1 : 0}
-                onClearFilter={() => onFiltersChange({ ...filters, title: "" })}
-              >
-                <TextInput
-                  size="xs"
-                  placeholder="Search task..."
-                  aria-label="Search Task"
-                  value={filters.title}
-                  onChange={(e) =>
-                    onFiltersChange({ ...filters, title: e.currentTarget.value })
-                  }
-                />
-              </ColumnHeader>
-              <ColumnHeader
-                label="Module"
-                colKey="module"
-                sort={sort}
-                onSort={onSort}
-                activeFilterCount={filters.modules.length}
-                onClearFilter={() => onFiltersChange({ ...filters, modules: [] })}
-              >
-                <Checkbox.Group
-                  value={filters.modules}
-                  onChange={(v) => onFiltersChange({ ...filters, modules: v })}
-                >
-                  <Stack gap={4}>
-                    {options.modules.map((m) => (
-                      <Checkbox key={m} value={m} label={m} size="xs" />
-                    ))}
-                  </Stack>
-                </Checkbox.Group>
-              </ColumnHeader>
-              <ColumnHeader
-                label="Person responsible"
-                colKey="assignee"
-                sort={sort}
-                onSort={onSort}
-                activeFilterCount={filters.assignees.length}
-                onClearFilter={() => onFiltersChange({ ...filters, assignees: [] })}
-              >
-                <Checkbox.Group
-                  value={filters.assignees}
-                  onChange={(v) => onFiltersChange({ ...filters, assignees: v })}
-                >
-                  <Stack gap={4} mah={200} style={{ overflowY: "auto" }}>
-                    {options.assignees.map((a) => (
-                      <Checkbox key={a} value={a} label={a} size="xs" />
-                    ))}
-                  </Stack>
-                </Checkbox.Group>
-              </ColumnHeader>
-              <ColumnHeader
-                label="Sprint / Target date"
-                colKey="sprint"
-                sort={sort}
-                onSort={onSort}
-                activeFilterCount={filters.sprints.length}
-                onClearFilter={() => onFiltersChange({ ...filters, sprints: [] })}
-              >
-                <Checkbox.Group
-                  value={filters.sprints}
-                  onChange={(v) => onFiltersChange({ ...filters, sprints: v })}
-                >
-                  <Stack gap={4} mah={200} style={{ overflowY: "auto" }}>
-                    {options.sprints.map((s) => (
-                      <Checkbox key={s} value={s} label={s} size="xs" />
-                    ))}
-                  </Stack>
-                </Checkbox.Group>
-              </ColumnHeader>
-              <ColumnHeader
-                label="PM Approval"
-                colKey="pmApproval"
-                sort={sort}
-                onSort={onSort}
-                activeFilterCount={filters.approvals.length}
-                onClearFilter={() => onFiltersChange({ ...filters, approvals: [] })}
-              >
-                <Checkbox.Group
-                  value={filters.approvals}
-                  onChange={(v) => onFiltersChange({ ...filters, approvals: v })}
-                >
-                  <Stack gap={4}>
-                    {options.approvals.map((a) => (
-                      <Checkbox key={a} value={a} label={a} size="xs" />
-                    ))}
-                  </Stack>
-                </Checkbox.Group>
-              </ColumnHeader>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {group.items.map((i) => {
-              const sprint = resolveStoredSprint(null, i.dueDate);
-              const approved = isPmApproved(i.pmApproval);
-              return (
-                <Table.Tr key={`${i.sourceModule}-${i.id}`} data-testid="admin-log-row">
-                  <Table.Td>
-                    <Checkbox
+            <Table verticalSpacing={4} fz="sm">
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th w={36} aria-label="Done" />
+                  <ColumnHeader
+                    label="Task"
+                    colKey="title"
+                    sort={sort}
+                    onSort={onSort}
+                    activeFilterCount={filters.title ? 1 : 0}
+                    onClearFilter={() => onFiltersChange({ ...filters, title: "" })}
+                  >
+                    <TextInput
                       size="xs"
-                      checked={i.isCompleted}
-                      aria-label={`${i.isCompleted ? "Reopen" : "Complete"} ${i.title}`}
-                      {...approvalGateProps(i.pmApproval)}
-                      disabled={!approved || update.isPending}
+                      placeholder="Search task..."
+                      aria-label="Search Task"
+                      value={filters.title}
                       onChange={(e) =>
-                        update.mutate(
-                          { item: i, patch: { isCompleted: e.currentTarget.checked } },
-                          { onError: (err) => toast.error(err.message) },
-                        )
+                        onFiltersChange({ ...filters, title: e.currentTarget.value })
                       }
                     />
-                  </Table.Td>
-                  <Table.Td>
-                    <Text size="sm" lineClamp={1} td={i.isCompleted ? "line-through" : undefined}>
-                      {i.title}
-                    </Text>
-                    {i.parentTitle ? (
-                      <Text size="xs" c="dimmed" lineClamp={1}>
-                        {i.parentTitle}
-                      </Text>
-                    ) : null}
-                  </Table.Td>
-                  <Table.Td>
-                    <Badge variant="outline" color="navy">
-                      {MODULE_PILL[i.sourceModule]}
-                    </Badge>
-                  </Table.Td>
-                  <Table.Td>{i.assigneeName ?? "Unassigned"}</Table.Td>
-                  <Table.Td>{sprint ? sprint.label : "No sprint"}</Table.Td>
-                  <Table.Td>
-                    <Group gap="xs" wrap="nowrap">
-                      <PmApprovalBadge value={i.pmApproval} />
-                      <Button
-                        size="compact-xs"
-                        variant="default"
-                        loading={approve.isPending && approve.variables?.item.id === i.id}
-                        onClick={() =>
-                          approve.mutate(
-                            { item: i, pmApproval: approved ? "PENDING" : "APPROVED" },
-                            { onError: (err) => toast.error(err.message) },
-                          )
-                        }
-                      >
-                        {approved ? "Revoke" : "Approve"}
-                      </Button>
-                    </Group>
-                  </Table.Td>
-                  <Table.Td>
-                    <Group gap="xs" justify="flex-end" wrap="nowrap">
-                      <Button size="compact-xs" variant="default" onClick={() => onEdit(i)}>
-                        Edit
-                      </Button>
-                      <Button
-                        size="compact-xs"
-                        variant="subtle"
-                        color="coral"
-                        loading={remove.isPending && remove.variables?.id === i.id}
-                        disabled={remove.isPending}
-                        onClick={() => {
-                          if (!window.confirm(`Delete "${i.title}"? This cannot be undone.`))
-                            return;
-                          remove.mutate(i, {
-                            onSuccess: () => toast.ok("Task deleted"),
-                            onError: (err) => toast.error(err.message),
-                          });
-                        }}
-                      >
-                        Delete
-                      </Button>
-                    </Group>
-                  </Table.Td>
+                  </ColumnHeader>
+                  <ColumnHeader
+                    label="Module"
+                    colKey="module"
+                    sort={sort}
+                    onSort={onSort}
+                    activeFilterCount={filters.modules.length}
+                    onClearFilter={() => onFiltersChange({ ...filters, modules: [] })}
+                  >
+                    <Checkbox.Group
+                      value={filters.modules}
+                      onChange={(v) => onFiltersChange({ ...filters, modules: v })}
+                    >
+                      <Stack gap={4}>
+                        {options.modules.map((m) => (
+                          <Checkbox key={m} value={m} label={m} size="xs" />
+                        ))}
+                      </Stack>
+                    </Checkbox.Group>
+                  </ColumnHeader>
+                  <ColumnHeader
+                    label="Person responsible"
+                    colKey="assignee"
+                    sort={sort}
+                    onSort={onSort}
+                    activeFilterCount={filters.assignees.length}
+                    onClearFilter={() => onFiltersChange({ ...filters, assignees: [] })}
+                  >
+                    <Checkbox.Group
+                      value={filters.assignees}
+                      onChange={(v) => onFiltersChange({ ...filters, assignees: v })}
+                    >
+                      <Stack gap={4} mah={200} style={{ overflowY: "auto" }}>
+                        {options.assignees.map((a) => (
+                          <Checkbox key={a} value={a} label={a} size="xs" />
+                        ))}
+                      </Stack>
+                    </Checkbox.Group>
+                  </ColumnHeader>
+                  <ColumnHeader
+                    label="Sprint / Target date"
+                    colKey="sprint"
+                    sort={sort}
+                    onSort={onSort}
+                    activeFilterCount={filters.sprints.length}
+                    onClearFilter={() => onFiltersChange({ ...filters, sprints: [] })}
+                  >
+                    <Checkbox.Group
+                      value={filters.sprints}
+                      onChange={(v) => onFiltersChange({ ...filters, sprints: v })}
+                    >
+                      <Stack gap={4} mah={200} style={{ overflowY: "auto" }}>
+                        {options.sprints.map((s) => (
+                          <Checkbox key={s} value={s} label={s} size="xs" />
+                        ))}
+                      </Stack>
+                    </Checkbox.Group>
+                  </ColumnHeader>
+                  <ColumnHeader
+                    label="PM Approval"
+                    colKey="pmApproval"
+                    sort={sort}
+                    onSort={onSort}
+                    activeFilterCount={filters.approvals.length}
+                    onClearFilter={() => onFiltersChange({ ...filters, approvals: [] })}
+                  >
+                    <Checkbox.Group
+                      value={filters.approvals}
+                      onChange={(v) => onFiltersChange({ ...filters, approvals: v })}
+                    >
+                      <Stack gap={4}>
+                        {options.approvals.map((a) => (
+                          <Checkbox key={a} value={a} label={a} size="xs" />
+                        ))}
+                      </Stack>
+                    </Checkbox.Group>
+                  </ColumnHeader>
+                  <Table.Th />
                 </Table.Tr>
-              );
-            })}
-          </Table.Tbody>
-        </Table>
-        </Table.ScrollContainer>
+              </Table.Thead>
+              <Table.Tbody>
+                {group.items.map((i) => {
+                  const sprint = resolveStoredSprint(null, i.dueDate);
+                  const approved = isPmApproved(i.pmApproval);
+                  return (
+                    <Table.Tr key={`${i.sourceModule}-${i.id}`} data-testid="admin-log-row">
+                      <Table.Td>
+                        <Checkbox
+                          size="xs"
+                          checked={i.isCompleted}
+                          aria-label={`${i.isCompleted ? "Reopen" : "Complete"} ${i.title}`}
+                          {...approvalGateProps(i.pmApproval)}
+                          disabled={!approved || update.isPending}
+                          onChange={(e) =>
+                            update.mutate(
+                              { item: i, patch: { isCompleted: e.currentTarget.checked } },
+                              { onError: (err) => toast.error(err.message) },
+                            )
+                          }
+                        />
+                      </Table.Td>
+                      <Table.Td>
+                        <Text
+                          size="sm"
+                          lineClamp={1}
+                          td={i.isCompleted ? "line-through" : undefined}
+                        >
+                          {i.title}
+                        </Text>
+                        {i.parentTitle ? (
+                          <Text size="xs" c="dimmed" lineClamp={1}>
+                            {i.parentTitle}
+                          </Text>
+                        ) : null}
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge variant="outline" color="navy">
+                          {MODULE_PILL[i.sourceModule]}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>{i.assigneeName ?? "Unassigned"}</Table.Td>
+                      <Table.Td>{sprint ? sprint.label : "No sprint"}</Table.Td>
+                      <Table.Td>
+                        <Group gap="xs" wrap="nowrap">
+                          <PmApprovalBadge value={i.pmApproval} />
+                          <Button
+                            size="compact-xs"
+                            variant="default"
+                            loading={approve.isPending && approve.variables?.item.id === i.id}
+                            onClick={() =>
+                              approve.mutate(
+                                { item: i, pmApproval: approved ? "PENDING" : "APPROVED" },
+                                { onError: (err) => toast.error(err.message) },
+                              )
+                            }
+                          >
+                            {approved ? "Revoke" : "Approve"}
+                          </Button>
+                        </Group>
+                      </Table.Td>
+                      <Table.Td>
+                        <Group gap="xs" justify="flex-end" wrap="nowrap">
+                          <Button size="compact-xs" variant="default" onClick={() => onEdit(i)}>
+                            Edit
+                          </Button>
+                          <Button
+                            size="compact-xs"
+                            variant="subtle"
+                            color="coral"
+                            loading={remove.isPending && remove.variables?.id === i.id}
+                            disabled={remove.isPending}
+                            onClick={() => {
+                              if (!window.confirm(`Delete "${i.title}"? This cannot be undone.`))
+                                return;
+                              remove.mutate(i, {
+                                onSuccess: () => toast.ok("Task deleted"),
+                                onError: (err) => toast.error(err.message),
+                              });
+                            }}
+                          >
+                            Delete
+                          </Button>
+                        </Group>
+                      </Table.Td>
+                    </Table.Tr>
+                  );
+                })}
+              </Table.Tbody>
+            </Table>
+          </Table.ScrollContainer>
         </div>
       </div>
     </section>
@@ -474,7 +478,10 @@ export function AdminLogPage() {
           ) {
             return false;
           }
-          if (filters.modules.length > 0 && !filters.modules.includes(MODULE_PILL[i.sourceModule])) {
+          if (
+            filters.modules.length > 0 &&
+            !filters.modules.includes(MODULE_PILL[i.sourceModule])
+          ) {
             return false;
           }
           if (filters.assignees.length > 0 && !filters.assignees.includes(assigneeLabelFor(i))) {
@@ -519,11 +526,7 @@ export function AdminLogPage() {
         subtitle="Every task across all projects. Tasks can only be completed once you approve them."
         actions={
           hasActiveFilters ? (
-            <Button
-              size="xs"
-              variant="default"
-              onClick={() => setFilters(EMPTY_FILTERS)}
-            >
+            <Button size="xs" variant="default" onClick={() => setFilters(EMPTY_FILTERS)}>
               Clear all filters
             </Button>
           ) : undefined

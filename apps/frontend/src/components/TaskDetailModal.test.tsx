@@ -137,7 +137,14 @@ describe("TaskDetailModal completion gating", () => {
 
     auth.role = "team_member";
     auth.id = "u1";
-    await mountModal(makeItem({ sourceModule: "project", itemKind: "activity", assigneeId: "u1", pmApproval: "APPROVED" }));
+    await mountModal(
+      makeItem({
+        sourceModule: "project",
+        itemKind: "activity",
+        assigneeId: "u1",
+        pmApproval: "APPROVED",
+      }),
+    );
     const buttons = [...document.querySelectorAll("[role='dialog'] button")].filter((b) =>
       ["Mark as completed", "Mark as incomplete"].includes(b.textContent?.trim() ?? ""),
     ) as HTMLButtonElement[];
@@ -169,7 +176,10 @@ describe("TaskDetailModal completion gating", () => {
   it("completes an APPROVED project activity via PATCH /activities/:id for its assignee", async () => {
     auth.role = "team_member";
     auth.id = "u1";
-    vi.mocked(api.patch).mockResolvedValue({ activity: { id: "act-1", status: "done" }, warnings: [] });
+    vi.mocked(api.patch).mockResolvedValue({
+      activity: { id: "act-1", status: "done" },
+      warnings: [],
+    });
 
     await mountModal(
       makeItem({
