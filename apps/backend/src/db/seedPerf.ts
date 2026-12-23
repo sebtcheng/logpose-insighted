@@ -3,18 +3,16 @@ import { sql } from "drizzle-orm";
 import { env } from "../env";
 import { logger } from "../logger";
 import { db, pool } from "./client";
+import { isLocalDatabase } from "./isLocalDatabase";
 
 /**
  * Performance seed: about 50,000 activities (default) across the existing users and subprojects, with matching
  * events and a few hundred dependencies. Local development only. Rows are tagged by a "PERF " title prefix so
  * PERF_RESET=1 can remove exactly them. Needs the normal seed (`npm run db:seed`) to have run first.
  */
-const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
-
 export function assertLocalDatabase(): void {
   if (env.NODE_ENV === "production") throw new Error("Refusing to run the perf seed in production");
-  const host = new URL(env.DATABASE_URL).hostname;
-  if (!LOCAL_HOSTS.has(host))
+  if (!isLocalDatabase(env.DATABASE_URL))
     throw new Error("Refusing to run the perf seed against a non-local database");
 }
 
